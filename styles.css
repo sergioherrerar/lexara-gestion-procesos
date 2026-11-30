@@ -2554,3 +2554,38 @@
   .cob-bueno{color:#00634f;}
 
   .hist-acciones{display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:6px 12px 10px;}
+
+  /* Revisión de procesos y vista previa de la actualización desde la Rama (2026-11-30) */
+  .proc-nav-nov{height:36px; padding:0 12px; border-radius:10px; border:1px solid var(--dorado, #c9a227); background:#fff; color:var(--verde-oscuro, #0b4a3e); font-weight:700; font-size:12.5px; cursor:pointer; white-space:nowrap;}
+  .proc-nav-nov:hover:not(:disabled){background:#fff8e1;}
+  .proc-nav-nov:disabled{opacity:.45; cursor:default;}
+  .rama-revision{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:10px; margin:6px 0 10px; font-size:13px;}
+  .rama-revision.ok{background:#e8f5ef; border:1px solid #b7dcc9;}
+  .rama-revision.pend{background:#fff4e0; border:1px solid #f0cf8a;}
+  .act-modal{max-width:760px; width:96vw; max-height:90vh; overflow:auto;}
+  .act-lineas{display:flex; flex-direction:column; gap:6px; margin-bottom:8px;}
+  .act-lin{display:flex; gap:8px; align-items:center;}
+  .act-lin input[type=text]{flex:1; min-width:0;}
+  .act-lin--off input[type=text]{opacity:.5;}
+  .act-check{display:flex; gap:8px; align-items:center; margin:8px 0; font-size:13px; cursor:pointer;}
+  .act-marca{width:100%; margin-bottom:6px;}
+  .act-etq{display:block; margin:6px 0; font-size:13px; font-weight:600;}
+  .act-etq textarea, .act-etq input{display:block; width:100%; margin-top:4px; font-weight:400;}
+
+  /* Alertas de la ficha del proceso (2026-11-30) */
+  .rama-alertas{border:1px solid #f0cf8a; background:#fffaf0; border-radius:12px; padding:10px 14px; margin:6px 0 12px;}
+  .rama-alertas-cab{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+  .rama-alertas-cab h5{margin:0; font-size:14px; display:flex; gap:8px; align-items:center;}
+  .rama-alertas-lista{list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:6px;}
+  .rama-alerta{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:13px; padding:6px 10px; border-radius:8px; border-left:4px solid #bbb; background:#fff;}
+  .rama-alerta--alta{border-left-color:#c62828; background:#fdecec;}
+  .rama-alerta--media{border-left-color:#ef9a00; background:#fff4e0;}
+  .rama-alerta--info{border-left-color:#4a90a4; background:#eef6f9;}
+  .rama-alertas-acc{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+
+  /* Correos del despacho junto a la actuación (2026-11-30) */
+  .rama-correos{border:1px solid var(--gris-linea, #dfe5e2); background:#fff; border-radius:12px; padding:10px 14px; margin:6px 0 12px;}
+  .rama-correos details{margin-top:8px; font-size:13px;}
+  .rama-correos summary{cursor:pointer; font-weight:600;}
+  .rama-correo-lin{display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12.5px; margin-top:6px; padding:4px 8px; background:#eef6f9; border-radius:8px;}
+  .rama-correo-ico{font-size:14px;}

@@ -285,7 +285,7 @@ function renderGenericField(key, type, form, setField, canWrite){
 }
 const EMPTY_NEW_CLIENTE = {RazonSocial:"", Nit:"", Direccion:"", Telefono:"", Correo:""};
 
-export default function ProcesoDrawer({ procesosLista, onNavegarProceso, requestConfirm, pestanaInicial, onRamaVista, proceso, clientes, colaboradores, facturas, ordenesCompra, formasPago, desistimientos, audiencias, terminos, tiposAccion, liveMode, onClose, onSave, onNavigateAway, onCreateCliente, onOpenFactura, onPrintFactura, onCreateFactura, onOpenOrdenCompra, onPrintOrdenCompra, onCreateOrdenCompra, onOpenFormaPago, onCreateFormaPago, onOpenDesistimiento, onCreateDesistimiento, onCrearAudiencia, onEditarAudiencia, onEliminarAudiencia, onCrearTermino, onEditarTermino, onEliminarTermino, onCreateTipoTermino, saving, canWrite = true, config, notify }){
+export default function ProcesoDrawer({ procesosLista, onNavegarProceso, requestConfirm, pestanaInicial, onRamaVista, revisiones, onMarcarRevisado, novedadesIds, onCrearPendiente, pendientes, miNombre, proceso, clientes, colaboradores, facturas, ordenesCompra, formasPago, desistimientos, audiencias, terminos, tiposAccion, liveMode, onClose, onSave, onNavigateAway, onCreateCliente, onOpenFactura, onPrintFactura, onCreateFactura, onOpenOrdenCompra, onPrintOrdenCompra, onCreateOrdenCompra, onOpenFormaPago, onCreateFormaPago, onOpenDesistimiento, onCreateDesistimiento, onCrearAudiencia, onEditarAudiencia, onEliminarAudiencia, onCrearTermino, onEditarTermino, onEliminarTermino, onCreateTipoTermino, saving, canWrite = true, config, notify }){
   const [form, setForm] = useState(null);
   const formInicial = useRef('');   // el formulario tal como se abrió: para avisar si hay cambios sin guardar al pasar a otro proceso
   const conservarPestana = useRef(false);   // al navegar entre procesos se queda en la misma pestaña (p. ej. Rama Judicial)
@@ -760,7 +760,7 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
           <button className="drawer-close" onClick={onClose}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
-          {proceso.id != null && procesosLista && <NavegadorProcesos actual={proceso} procesos={procesosLista} onIr={irAProceso} />}
+          {proceso.id != null && procesosLista && <NavegadorProcesos actual={proceso} procesos={procesosLista} onIr={irAProceso} novedadesIds={novedadesIds} />}
           <div className="eyebrow">NUMERO_CORTO — {proceso.Radicado || "—"}</div>
           <h2>{proceso.Cliente || "Sin nombre"}</h2>
           <span className={"badge badge-truncate " + estadoBadgeClass(proceso.EstadoVT, proceso.FechaUltimoEstado, proceso.Estado)}>{stripHtml(proceso.Estado) || "—"}</span>
@@ -864,11 +864,12 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
           {activeTab === 'rama' && (
             <RamaJudicialTab
               proceso={proceso} historico={form.Historico || ''} estadoActual={form.Estado || ''} fechaEstado={form.FechaUltimoEstado} canWrite={canWrite} config={config} notify={notify} onRamaVista={onRamaVista}
+              revisiones={revisiones} onMarcarRevisado={onMarcarRevisado} onCrearPendiente={onCrearPendiente} pendientes={pendientes} miNombre={miNombre}
               tiposAccion={tiposAccion} colaboradores={colaboradores} audiencias={audienciasRelacionadas} terminos={terminosRelacionados}
               onCrearAudiencia={onCrearAudiencia} onCrearTermino={onCrearTermino} onCreateTipoTermino={onCreateTipoTermino}
               onAgregarAlHistorico={html => setField('Historico', (form.Historico || '') + html)}
               onActualizar={({ historicoHtml, estado, fechaEstado }) => {
-                setForm(prev => ({ ...prev, Historico: (prev.Historico || '') + historicoHtml, ...(estado !== null ? { Estado: estado, ...(fechaEstado ? { FechaUltimoEstado: fechaEstado } : {}) } : {}) }));
+                setForm(prev => ({ ...prev, Historico: (prev.Historico || '') + (historicoHtml || ''), ...(estado !== null ? { Estado: estado } : {}), ...(fechaEstado ? { FechaUltimoEstado: fechaEstado } : {}) }));
               }}
             />
           )}

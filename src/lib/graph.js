@@ -1362,6 +1362,23 @@ export async function leerAdjuntosCorreo(correoBuzon, idMensaje){
   }catch(e){ return []; }
 }
 
+// Adjuntos de un correo para guardarlos como archivos (2026-11-30): lista los que NO son imágenes en línea y baja cada uno con su contenido. Solo lectura del buzón.
+export async function leerAdjuntosParaGuardar(correoBuzon, idMensaje){
+  const base = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(correoBuzon).trim())}/messages/${encodeURIComponent(idMensaje)}/attachments`;
+  const pedir = async url => fetch(url, { headers: { Authorization: `Bearer ${await getMailToken()}` } });
+  const res = await pedir(`${base}?$select=id,name,contentType,size,isInline&$top=30`);
+  if(!res.ok) throw new Error(`Graph ${res.status} al leer los adjuntos del correo: ${(await res.text()).substring(0, 160)}`);
+  const j = await res.json();
+  const lista = (j.value || []).filter(a => !a.isInline && a.name && !/^image\d*\.(png|jpe?g|gif)$/i.test(a.name) && (!a['@odata.type'] || /fileAttachment/i.test(a['@odata.type'])));
+  const salida = [];
+  for(const a of lista){
+    const r = await pedir(`${base}/${encodeURIComponent(a.id)}/$value`);
+    if(!r.ok) throw new Error(`Graph ${r.status} al bajar el adjunto «${a.name}»`);
+    salida.push(new File([await r.blob()], a.name, { type: a.contentType || 'application/octet-stream' }));
+  }
+  return salida;
+}
+
 // Texto completo de UN correo del buzón (solo lectura), recortado: la vista previa de Graph trae apenas 255 caracteres y la fecha de una audiencia (p. ej. «Cuándo: …» de la invitación de Teams)
 // suele estar más abajo. Devuelve '' si no se pudo leer.
 export async function leerCuerpoCorreo(correoBuzon, idMensaje, maxCaracteres = 6000){
@@ -3485,6 +3502,33 @@ export async function listarValidacionesCobro(config){
     }
   }catch(err){ if(!/^Graph 404/.test(err.message || '')) throw err; }
   return salida;
+}
+// Revisiones de procesos (2026-11-30): quién y cuándo revisó cada proceso, compartido por todo el equipo. Un archivo por proceso en «ADMINISTRACION/Revisiones» del sitio raíz (REV-<id>.json, se reemplaza
+// en cada revisión); la fecha y la persona salen de los propios metadatos del archivo, así que una sola lectura de la carpeta trae todas.
+export const RUTA_REVISIONES = 'ADMINISTRACION/Revisiones';
+/** { [id del proceso]: { fecha: 'AAAA-MM-DDThh:mm…', por: 'Nombre' } } */
+export async function listarRevisionesProcesos(config){
+  const salida = {};
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    let url = '/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_REVISIONES).replace(/%2F/g, '/') + ':/children?$select=id,name,lastModifiedDateTime,lastModifiedBy&$top=999';
+    while(url){
+      const res = await graphFetch(url);
+      (res.value || []).forEach(it => { const m = /^REV-(\d+)\.json$/i.exec(it.name || ''); if(m) salida[m[1]] = { fecha: it.lastModifiedDateTime || '', por: (it.lastModifiedBy && it.lastModifiedBy.user && it.lastModifiedBy.user.displayName) || '' }; });
+      url = res['@odata.nextLink'] || null;
+    }
+  }catch(err){ if(!/^Graph 404/.test(err.message || '')) throw err; }
+  return salida;
+}
+/** Deja constancia de que el proceso se revisó hoy. → { fecha, por } */
+export async function marcarProcesoRevisado(config, { procesoId, radicado, por }){
+  const driveId = await resolverDriveIdRaiz(config);
+  let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
+  for(const seg of RUTA_REVISIONES.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
+  const fecha = new Date().toISOString();
+  const res = await subirContenido(driveId, padre, 'REV-' + String(procesoId).replace(/\D/g, '') + '.json', JSON.stringify({ procesoId, radicado, por, fecha }, null, 2), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar la revisión: ' + (await res.text()).substring(0, 160));
+  return { fecha, por };
 }
 export const claveValidacionCobro = claveCobro;
 const MAX_ANEXO = 3 * 1024 * 1024;   // Graph acepta adjuntos de hasta ~3 MB en una sola petición; lo más grande va como enlace

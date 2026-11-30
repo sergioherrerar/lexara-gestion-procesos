@@ -1,0 +1,30 @@
+// Alertas de la ficha del proceso (2026-11-30): ver lib/alertasProceso.js. Cada alerta puede traer su acción (impulso procesal, revisar y actualizar); también se puede comparar con lo que RDL reportó.
+export default function AlertasDelProceso({ alertas, rdlCargado, puedeComparar, comparandoRdl, onComparar, onImpulsoWord, onImpulsoCorreo, onActualizar, canWrite }){
+  const hayImpulso = alertas.some(a => a.accion === 'impulso');
+  return (
+    <div className="rama-alertas" aria-label="Alertas del proceso">
+      <div className="rama-alertas-cab">
+        <h5>Alertas del proceso {alertas.length ? <span className="badge badge-naranja">{alertas.length}</span> : null}</h5>
+        {puedeComparar && !rdlCargado && <button type="button" className="rama-btn" onClick={onComparar} disabled={comparandoRdl} title="Lee los informes diarios de RDL en el correo de Gerencia y compara lo que reportó de este proceso con las actuaciones de la Rama">{comparandoRdl ? 'Comparando con RDL…' : 'Comparar con lo que reportó RDL'}</button>}
+      </div>
+      {alertas.length === 0
+        ? <p className="rama-res-suave">Sin alertas: el proceso se mueve con normalidad y el portal coincide con la Rama{rdlCargado ? ' y con RDL' : ''}.</p>
+        : (
+          <ul className="rama-alertas-lista">
+            {alertas.map(a => (
+              <li key={a.id} className={'rama-alerta rama-alerta--' + a.nivel}>
+                <span>{a.texto}</span>
+                {a.accion === 'actualizar' && canWrite && <button type="button" className="rama-btn rama-btn--act" onClick={onActualizar}>Revisar y actualizar</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      {hayImpulso && canWrite && (
+        <div className="rama-alertas-acc">
+          <button type="button" className="rama-btn rama-btn--crear" onClick={onImpulsoWord} title="Genera en Word el memorial de Impulso Procesal de este proceso">Impulso procesal (Word)</button>
+          <button type="button" className="rama-btn rama-btn--crear" onClick={onImpulsoCorreo} title="Crea el borrador del correo de Impulso Procesal al despacho; no se envía solo">Correo de impulso al despacho</button>
+        </div>
+      )}
+    </div>
+  );
+}

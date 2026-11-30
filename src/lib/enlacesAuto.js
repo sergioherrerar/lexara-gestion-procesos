@@ -19,6 +19,13 @@ function guardarCache(o){ try{ localStorage.setItem(CLAVE, JSON.stringify(o)); }
 const hoyISO = () => new Date().toISOString().slice(0, 10);
 function haceDias(n){ const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
 
+/** Lo que ya se leyó de los informes de RDL (sin pedir nada): { cargado: hay lectura de las últimas 6 horas, entry: { drive, fechas[] } | null }. */
+export function consultarCacheRDL(c21){
+  const cache = leerCache();
+  if(!cache || Date.now() - cache.t >= VIGENCIA_MS) return { cargado: false, entry: null };
+  return { cargado: true, entry: cache.mapa[c21] || null };
+}
+
 /** Carpeta de RDL de un proceso (c21 = los 21 primeros dígitos del radicado) → { drive, fechas: ['AAAA-MM-DD' que RDL reportó] } o null. */
 export async function carpetaRDLDe(c21, { buzon = CORREO_GERENCIA_ACCESO || 'gerencia@lexaraabogados.com', forzar = false } = {}){
   const cache = leerCache();

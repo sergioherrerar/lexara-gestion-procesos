@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useLexaraApp } from './hooks/useLexaraApp';
 import { canAccessView } from './lib/permissions';
 import LoginScreen from './components/LoginScreen';
@@ -26,6 +26,7 @@ import CargaInicialOverlay from './components/CargaInicialOverlay';
 import { cargarModulo, marcarCargaCorrecta } from './lib/cargaModulo';
 import { useAvisoVersionNueva } from './hooks/useAvisoVersionNueva';
 import { useNovedadesRama } from './hooks/useNovedadesRama';
+import { useRevisiones } from './hooks/useRevisiones';
 
 // Carga diferida (2026-10-05): Informes y Administración son los módulos más
 // pesados (generadores de PDF/Excel/Word) y no se usan en cada sesión — se
@@ -43,6 +44,9 @@ export default function App(){
   // Balanza de la Rama Judicial (2026-11-13): novedades de los procesos vigentes de la persona, revisadas una vez al día.
   const nombreRama = app.liveMode ? (app.colaboradorActual?.Nombre || '') : '';
   const rama = useNovedadesRama({ procesos: app.procesos, nombre: nombreRama, liveMode: app.liveMode, url: app.config?.RAMA_JUDICIAL_URL });
+  // Revisiones de procesos (2026-11-30): quién y cuándo revisó cada proceso (compartido por el equipo).
+  const revisiones = useRevisiones({ config: app.config, liveMode: app.liveMode, nombre: app.colaboradorActual?.Nombre || '' });
+  const novedadesIds = useMemo(() => new Set((rama.novedades || []).map(n => String(n.procesoId))), [rama.novedades]);
   const [pestanaProceso, setPestanaProceso] = useState(null);
   useAvisoVersionNueva(app.notify);   // avisa si se publicó una versión nueva y esta pestaña sigue con la vieja
   useEffect(() => { marcarCargaCorrecta(); }, []);
@@ -343,6 +347,12 @@ export default function App(){
         requestConfirm={app.requestConfirm}
         pestanaInicial={pestanaProceso}
         onRamaVista={rama.marcarVista}
+        revisiones={revisiones.revisiones}
+        onMarcarRevisado={revisiones.marcar}
+        novedadesIds={novedadesIds}
+        onCrearPendiente={app.crearPendiente}
+        pendientes={app.pendientes}
+        miNombre={app.colaboradorActual?.Nombre || ''}
         clientes={app.clientes}
         colaboradores={app.colaboradores}
         facturas={app.facturas}

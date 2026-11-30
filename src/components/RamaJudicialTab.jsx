@@ -3,11 +3,18 @@ import { construirCorreoSolicitudAcceso, CORREO_GERENCIA_ACCESO, CATEGORIA_SOLIC
 import { getAccount, crearBorradorConImagenesInline, firmaComoImagenInline } from '../lib/graph';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { stripHtml } from '../lib/graph';
-import { carpetaRDLDe } from '../lib/enlacesAuto';
-import { guardarPiezaEnDigitales } from '../lib/graph';
+import { carpetaRDLDe, consultarCacheRDL } from '../lib/enlacesAuto';
+import { calcularAlertas } from '../lib/alertasProceso';
+import AlertasDelProceso from './AlertasDelProceso';
+import { generarImpulsoProcesalWord, enviarBorradorImpulsoProcesalGraph, abrirCorreoImpulsoProcesal } from '../lib/formatoImpulsoProcesal';
+import { diasDesde } from '../hooks/useRevisiones';
+import ActualizarDesdeRamaModal from './ActualizarDesdeRamaModal';
+import CrearPendienteModal from './CrearPendienteModal';
+import { guardarPiezaEnDigitales, leerCorreosBandeja, leerAdjuntosParaGuardar } from '../lib/graph';
+import CorreosDelProceso, { LineaCorreo } from './CorreosDelProceso';
 import { RUTAS_CARPETAS_ENTIDAD } from '../config';
 import { colorCuentaRegresiva, etiquetaCuentaRegresiva } from '../lib/audienciasTerminos';
-import { detectarAccesoSamai, CATEGORIAS, clasificarActuacion, resumenDeActuaciones, audienciaDeActuacion, terminoDeActuacion, datosParaTermino, audienciaRegistrada, terminoRegistrado, hoyISO } from '../lib/ramaResumen';
+import { detectarAccesoSamai, CATEGORIAS, clasificarActuacion, resumenDeActuaciones, audienciaDeActuacion, terminoDeActuacion, datosParaTermino, audienciaRegistrada, terminoRegistrado, hoyISO, procesosDeCorreo } from '../lib/ramaResumen';
 import { FormularioNuevo } from './AudienciasTerminosTab';
 import SolicitudAccesoSamaiModal from './SolicitudAccesoSamaiModal';
 import escudoColombia from '../assets/Escudo Colombia.png';
@@ -173,7 +180,7 @@ export function ModalCrearDesdeRama({ crear, proceso, tiposAccion, colaboradores
   );
 }
 
-function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audiencias, terminos, puedeCrear, onCrear, samaiUrl, onDriveRDL, cargandoDrive, onGuardarPieza, guardandoPieza }){
+function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audiencias, terminos, puedeCrear, onCrear, samaiUrl, onDriveRDL, cargandoDrive, onGuardarPieza, guardandoPieza, onPendiente, correosDelDia, guardandoCorreoId, onGuardarAdjuntosCorreo }){
   const [abierta, setAbierta] = useState(false);
   const inputPieza = useRef(null);
   const cl = clasificarActuacion(act);
@@ -194,6 +201,7 @@ function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audi
       <td className="rama-nota">
         {abierta ? (nota || '—') : corta}
         {nota.length > corta.length && <button type="button" className="rama-mas" onClick={() => setAbierta(v => !v)}>{abierta ? 'ver menos' : 'ver más'}</button>}
+        {(correosDelDia || []).map(m => <LineaCorreo key={m.id} m={m} canWrite={canWrite} guardandoId={guardandoCorreoId} onGuardarAdjuntos={onGuardarAdjuntosCorreo} />)}
       </td>
       <td className="rama-term">{fechaDMA(act.fechaInicial) || ''}</td>
       <td className="rama-term">{fechaDMA(act.fechaFinal) || ''}</td>
@@ -207,6 +215,7 @@ function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audi
             <button type="button" className="rama-btn rama-btn--exp" onClick={() => inputPieza.current && inputPieza.current.click()} disabled={guardandoPieza} title="Elija el archivo de esta actuación (el auto, el memorial…) y se guarda en la carpeta Digitales del proceso en SharePoint con el nombre «fecha + nombre de la actuación»"><Ico n="carpeta" />{guardandoPieza ? 'Guardando…' : 'Guardar en Digitales'}</button>
           </>
         )}
+        {canWrite && onPendiente && cl.importante && <button type="button" className="rama-btn rama-btn--crear" onClick={() => onPendiente(act)} title="Crea un pendiente en Vencimientos a partir de esta actuación, con el texto y la fecha que normalmente deja este tipo de actuación; usted lo corrige antes de guardar"><Ico n="mas" />Crear pendiente</button>}
         {canWrite && !enHistorico && <button type="button" className="rama-btn rama-btn--hist" onClick={() => onAgregar(act)} title="Agrega este renglón al final del Histórico y lo pone también en Estado y Fecha Estado"><Ico n="historico" />Al Histórico</button>}
         {au && !audienciaRegistrada(au, audiencias) && <button type="button" className="rama-btn rama-btn--crear" onClick={() => onCrear('audiencias', act, au)} title="Abre el formulario de Audiencias con la fecha y hora de esta actuación; no guarda hasta «Agregar»"><Ico n="mas" />Crear audiencia</button>}
         {term && !terminoRegistrado(term, terminos) && <button type="button" className="rama-btn rama-btn--crear" onClick={() => onCrear('terminos', act, term)} title="Abre el formulario de Términos con la fecha de esta actuación y los días hábiles hasta el vencimiento que marca la Rama; no guarda hasta «Agregar»"><Ico n="mas" />Crear término</button>}
@@ -245,7 +254,7 @@ function BotonAccesoCorreo({ rad, despacho, onSolicitarAcceso, solicitando }){
   return <button type="button" className="rama-btn rama-btn--acceso" onClick={() => onSolicitarAcceso(rad, despacho)} disabled={solicitando} title="Crea en los Borradores de Gerencia el correo al despacho pidiendo el reconocimiento de personería y el acceso al expediente digital, ya con los datos de la apoderada principal (Mónica Paola Quintero Jiménez), el radicado, las partes y el correo del despacho. No se envía solo."><Ico n="correo" />{solicitando ? 'Creando borrador…' : 'Solicitar acceso por correo'}</button>;
 }
 
-export default function RamaJudicialTab({ proceso, historico, estadoActual, fechaEstado, canWrite, config, notify, onAgregarAlHistorico, onActualizar, onRamaVista, tiposAccion, colaboradores, audiencias, terminos, onCrearAudiencia, onCrearTermino, onCreateTipoTermino }){
+export default function RamaJudicialTab({ proceso, historico, estadoActual, fechaEstado, canWrite, config, notify, onAgregarAlHistorico, onActualizar, onRamaVista, revisiones, onMarcarRevisado, onCrearPendiente, pendientes, miNombre, colaboradoresPend, tiposAccion, colaboradores, audiencias, terminos, onCrearAudiencia, onCrearTermino, onCreateTipoTermino }){
   const hoy = hoyISO();
   const [filtroCat, setFiltroCat] = useState('todas');   // 'todas' | 'importantes' | id de categoría
   const [cargandoDrive, setCargandoDrive] = useState(false);
@@ -302,6 +311,15 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
   const [filtroFecha, setFiltroFecha] = useState({ desde: '', hasta: '' });
   const [conTramite, setConTramite] = useState(true);   // por defecto se ven TODAS las actuaciones (las de trámite salen atenuadas), como en la página de la Rama
   const url = config?.RAMA_JUDICIAL_URL;
+  const [pendienteDe, setPendienteDe] = useState(null);   // actuación desde la que se crea un pendiente
+  const [previa, setPrevia] = useState(null);   // actuaciones con las que se arma la vista previa de la actualización
+  const [marcandoRev, setMarcandoRev] = useState(false);
+  const [rdl, setRdl] = useState(() => consultarCacheRDL(String(principal || '').slice(0, 21)));   // lo que RDL reportó de este proceso (de la lectura reciente de sus informes, si la hay)
+  const [comparandoRdl, setComparandoRdl] = useState(false);
+  const [correos, setCorreos] = useState({ cargado: false, cargando: false, lista: [], error: '' });   // correos del despacho que citan este proceso (buzón de Gerencia)
+  const [guardandoCorreoId, setGuardandoCorreoId] = useState('');
+  const actsPrincipal = resultados[principal]?.datos?.procesos?.[0]?.actuaciones;
+  const alertas = useMemo(() => calcularAlertas({ acts: actsPrincipal, proceso, audiencias, terminos, hoy, historico, estadoActual, fechaEstado, rdl }), [actsPrincipal, proceso, audiencias, terminos, hoy, historico, estadoActual, fechaEstado, rdl]);
 
   // La Rama entrega las actuaciones de 40 en 40: se piden las primeras páginas y, en segundo plano, el resto hasta tenerlas todas.
   const completar = useCallback(async (rad, inicial) => {
@@ -448,21 +466,103 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
     notify?.(acts.length === 1 ? 'Se agregó 1 renglón al Histórico. Presione «Guardar cambios» para guardarlo.' : `Se agregaron ${acts.length} renglones al Histórico. Presione «Guardar cambios» para guardarlos.`, 'success');
   }
 
-  // Actualización completa: renglones nuevos en el Histórico + Estado y Fecha Estado con lo más reciente + marca de «Actualizado desde la Rama».
-  function actualizarTodo(acts){
-    const r = actualizacionDesdeRama(acts, historico, fechaEstado, estadoActual);
-    onActualizar({ historicoHtml: r.historicoHtml, estado: r.estado, fechaEstado: r.fechaEstado });
-    const partes = [];
-    if(r.nuevas.length) partes.push(r.nuevas.length === 1 ? '1 renglón nuevo en el Histórico' : `${r.nuevas.length} renglones nuevos en el Histórico`);
-    if(r.estado) partes.push('líneas nuevas en el Estado y Fecha Estado actualizada');
-    notify?.((partes.length ? partes.join(' y ') : 'Sin novedades; se anotó la revisión en el Histórico') + '. Presione «Guardar cambios» para guardarlo.', 'success');
+  // Actualización completa: se abre una vista previa EDITABLE (renglones del Histórico, Estado, Fecha último estado y «marcar como revisado»); al aplicar, el formulario del proceso se actualiza y se guarda con «Guardar cambios».
+  async function marcarRevisado(){
+    if(!onMarcarRevisado) return false;
+    setMarcandoRev(true);
+    try{ await onMarcarRevisado(proceso); return true; }
+    catch(err){ console.error(err); notify?.('No se pudo dejar constancia de la revisión: ' + (err && err.message ? err.message : err), 'error'); return false; }
+    finally{ setMarcandoRev(false); }
   }
+  async function aplicarPrevia({ historicoHtml, estado, fechaEstado: fe, marcarRevisado: marcar }){
+    setPrevia(null);
+    if(historicoHtml || estado !== null || fe) onActualizar({ historicoHtml, estado, fechaEstado: fe });
+    const ok = marcar ? await marcarRevisado() : false;
+    notify?.('Listo: el proceso quedó actualizado en pantalla' + (ok ? ' y marcado como revisado' : '') + '. Presione «Guardar cambios» para guardar el Histórico y el Estado.', 'success');
+  }
+  function actualizarTodo(acts){ setPrevia(acts); }
+  // Alertas: comparar con RDL (lee sus informes del correo de Gerencia) e Impulso Procesal (Word o borrador de correo al despacho).
+  async function compararConRDL(){
+    const c21 = String(principal || '').slice(0, 21);
+    if(c21.length < 21){ notify?.('Este proceso no tiene un número completo de 23 dígitos para comparar con RDL.', 'info'); return; }
+    if(!getAccount()){ notify?.('La comparación con RDL lee los informes del correo de Gerencia; en el modo demo no hay buzón.', 'info'); return; }
+    setComparandoRdl(true);
+    try{ const e = await carpetaRDLDe(c21); setRdl({ cargado: true, entry: e || null }); }
+    catch(err){ console.error(err); notify?.('No se pudo comparar con RDL: ' + (err && err.message ? err.message : err), 'error'); }
+    finally{ setComparandoRdl(false); }
+  }
+  // Correos del despacho (buzón de Gerencia, últimos 150 días) que citan este proceso; se enlazan a la actuación del mismo día y de cada uno se pueden guardar los adjuntos en Digitales.
+  const BUZON_CORREOS = CORREO_GERENCIA_ACCESO || 'gerencia@lexaraabogados.com';
+  async function buscarCorreos(){
+    if(!getAccount()){ notify?.('Los correos se leen del buzón de Gerencia al iniciar sesión con Microsoft; en el modo demo no hay buzón.', 'info'); return; }
+    setCorreos(c => ({ ...c, cargando: true, error: '' }));
+    try{
+      const d = new Date(); d.setDate(d.getDate() - 150);
+      const todos = await leerCorreosBandeja(BUZON_CORREOS, d.toISOString().slice(0, 10), 500);
+      const dia = f => { try{ return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(f)); }catch(e){ return String(f || '').slice(0, 10); } };
+      const lista = todos.filter(m => !/sharepoint ?online|sharepointonline/i.test(m.remitente + ' ' + m.remitenteNombre) && procesosDeCorreo(m.asunto + ' ' + m.resumen, [proceso]).length > 0).map(m => ({ ...m, dia: dia(m.fecha) }));
+      setCorreos({ cargado: true, cargando: false, lista, error: '' });
+      notify?.(lista.length ? 'Encontré ' + lista.length + (lista.length === 1 ? ' correo' : ' correos') + ' que citan este proceso; los del mismo día de una actuación salen junto a ella.' : 'No encontré correos que citen este proceso en los últimos 150 días.', lista.length ? 'success' : 'info');
+    }catch(err){ console.error(err); setCorreos(c => ({ ...c, cargando: false, error: 'No se pudieron leer los correos: ' + (err && err.message ? err.message : err) })); }
+  }
+  async function guardarAdjuntosCorreo(m){
+    setGuardandoCorreoId(m.id);
+    try{
+      const archivos = await leerAdjuntosParaGuardar(BUZON_CORREOS, m.id);
+      if(!archivos.length){ notify?.('Ese correo no tiene adjuntos para guardar (solo imágenes de la firma).', 'info'); return; }
+      let nuevos = 0, repetidos = 0;
+      for(const a of archivos){
+        const r = await guardarPiezaEnDigitales(config, RUTAS_CARPETAS_ENTIDAD, proceso, { fechaISO: m.dia, nombrePieza: a.name, archivo: a });
+        if(r.yaExistia) repetidos++; else nuevos++;
+      }
+      notify?.('✓ Adjuntos del correo del ' + String(m.dia).split('-').reverse().join('-') + ' guardados en Digitales del proceso: ' + nuevos + ' nuevo' + (nuevos === 1 ? '' : 's') + (repetidos ? ' · ' + repetidos + ' ya estaba' + (repetidos === 1 ? '' : 'n') : '') + '.', 'success');
+    }catch(err){ console.error(err); notify?.('No se pudieron guardar los adjuntos: ' + (err && err.message ? err.message : err), 'error'); }
+    finally{ setGuardandoCorreoId(''); }
+  }
+  // Correos de la lista que corresponden a una actuación: llegaron el día de la actuación, el siguiente, o el día en que quedó registrada.
+  function correosDeActuacion(a){
+    if(!correos.cargado || !correos.lista.length) return [];
+    const f = String(a.fecha || '').slice(0, 10), reg = String(a.registro || '').slice(0, 10);
+    if(!f) return [];
+    const sig = (() => { const [y, m, dd] = f.split('-').map(Number); const x = new Date(y, m - 1, dd + 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
+    return correos.lista.filter(m => m.dia === f || m.dia === sig || (reg && m.dia === reg));
+  }
+  async function impulsoWord(){
+    try{ await generarImpulsoProcesalWord(proceso); }
+    catch(err){ console.error(err); notify?.('No se pudo generar el Impulso Procesal en Word: ' + (err && err.message ? err.message : err), 'error'); }
+  }
+  async function impulsoCorreo(){
+    try{
+      if(getAccount()){
+        try{
+          const m = await enviarBorradorImpulsoProcesalGraph(proceso, config?.GERENCIA_BUZON_CORREO);
+          if(m && m.carpetaBorradores) window.open(m.carpetaBorradores, '_blank');
+          notify?.(m && m.enBuzonPropio ? 'Tu cuenta no tiene acceso al buzón de Gerencia: el borrador del Impulso Procesal se creó en TU buzón. Complete los Antecedentes y la Solicitud antes de enviarlo.' : 'Se creó el borrador del Impulso Procesal en los Borradores de Gerencia: complete los Antecedentes y la Solicitud antes de enviarlo.', 'info');
+          return;
+        }catch(err){ console.error('No se pudo crear el borrador por Graph, se usa mailto:', err); }
+      }
+      abrirCorreoImpulsoProcesal(proceso);
+    }catch(err){ console.error(err); notify?.('No se pudo abrir el correo del Impulso Procesal: ' + (err && err.message ? err.message : err), 'error'); }
+  }
+  const rev = revisiones && proceso ? revisiones[String(proceso.id)] : null;
+  const diasRev = rev ? diasDesde(rev.fecha) : null;
   const ultimaRev = ultimaActualizacionDesdeRama(historico);
 
   return (
     <div className="field-section rama-tab">
       <p className="rama-fuente">Fuente: Consulta Nacional Unificada de la Rama Judicial (pública). Aquí solo se lee; «Al Histórico» deja la actuación en el Histórico y en el Estado, y luego se guarda con «Guardar cambios». De cada número también se buscan las terminaciones 00, 01, 02 y 03 (son procesos distintos: instancias) y salen debajo si existen.</p>
       <p className="rama-ultima">{ultimaRev ? `Última actualización desde la Rama Judicial: ${ultimaRev}.` : 'Este proceso aún no se ha actualizado desde la Rama Judicial.'}</p>
+      {onMarcarRevisado && (
+        <div className={'rama-revision' + (rev && diasRev !== null && diasRev <= 30 ? ' ok' : ' pend')}>
+          <span>{rev ? <>Revisado el <strong>{fechaDMA(String(rev.fecha).slice(0, 10))}</strong>{rev.por ? ' por ' + rev.por : ''} ({diasRev === 0 ? 'hoy' : diasRev === 1 ? 'ayer' : 'hace ' + diasRev + ' días'}){diasRev > 30 ? ' · hace más de 30 días' : ''}</> : 'Este proceso no tiene una revisión registrada.'}</span>
+          {canWrite && <button type="button" className="rama-btn rama-btn--ok" onClick={async () => { if(await marcarRevisado()) notify?.('✓ Proceso marcado como revisado hoy.', 'success'); }} disabled={marcandoRev} title="Deja constancia, para todo el equipo, de que hoy se revisó este proceso">{marcandoRev ? 'Guardando…' : '✓ Marcar como revisado'}</button>}
+        </div>
+      )}
+      {actsPrincipal && actsPrincipal.length > 0 && (
+        <AlertasDelProceso alertas={alertas} rdlCargado={rdl.cargado} puedeComparar={String(principal || '').length >= 21} comparandoRdl={comparandoRdl} onComparar={compararConRDL}
+          onImpulsoWord={impulsoWord} onImpulsoCorreo={impulsoCorreo} onActualizar={() => setPrevia(actsPrincipal)} canWrite={canWrite} />
+      )}
+      {actsPrincipal && actsPrincipal.length > 0 && <CorreosDelProceso estado={correos} onBuscar={buscarCorreos} canWrite={canWrite} guardandoId={guardandoCorreoId} onGuardarAdjuntos={guardarAdjuntosCorreo} />}
       <div className="rama-fechas">
         <label>Desde <input type="date" value={filtroFecha.desde} onChange={e => setFiltroFecha(f => ({ ...f, desde: e.target.value }))} /></label>
         <label>Hasta <input type="date" value={filtroFecha.hasta} onChange={e => setFiltroFecha(f => ({ ...f, hasta: e.target.value }))} /></label>
@@ -578,7 +678,7 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
                                 key={a.consecutivo + '-' + a.fecha} act={a} canWrite={canWrite}
                                 nuevo={idsNuevas.has(a.consecutivo)} enHistorico={yaEstaEnHistorico(a, historico)}
                                 onAgregar={agregarUno}
-                                samaiUrl={(urlsSamai(radSel, p.despacho) || {}).expediente || ''} onDriveRDL={a2 => abrirDriveRDL(radSel, a2)} cargandoDrive={cargandoDrive} onGuardarPieza={guardarPieza} guardandoPieza={guardandoPieza}
+                                samaiUrl={(urlsSamai(radSel, p.despacho) || {}).expediente || ''} onDriveRDL={a2 => abrirDriveRDL(radSel, a2)} cargandoDrive={cargandoDrive} onGuardarPieza={guardarPieza} guardandoPieza={guardandoPieza} onPendiente={onCrearPendiente ? setPendienteDe : null} correosDelDia={rad === principal ? correosDeActuacion(a) : []} guardandoCorreoId={guardandoCorreoId} onGuardarAdjuntosCorreo={guardarAdjuntosCorreo}
                                 hoy={hoy} audiencias={audiencias || []} terminos={terminos || []} puedeCrear={puedeCrear} onCrear={abrirCrear}
                               />
                             ))}
@@ -594,6 +694,8 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
           </div>
         );
       })}
+      {pendienteDe && <CrearPendienteModal proceso={proceso} act={pendienteDe} hoy={hoy} audienciaISO={(audienciaDeActuacion(pendienteDe, hoy) || {}).fecha || ''} colaboradores={colaboradores} miNombre={miNombre} pendientes={pendientes} onCrear={onCrearPendiente} onCerrar={() => setPendienteDe(null)} notify={notify} />}
+      {previa && <ActualizarDesdeRamaModal acts={previa} historico={historico} estadoActual={estadoActual} fechaEstado={fechaEstado} puedeMarcar={!!onMarcarRevisado} onAplicar={aplicarPrevia} onCerrar={() => setPrevia(null)} />}
       {accesoSamai && <SolicitudAccesoSamaiModal acceso={accesoDe(accesoSamai.rad) || accesoDe(principal)} proceso={proceso} radicado={accesoSamai.rad} despacho={accesoSamai.despacho} notify={notify} canWrite={canWrite} onAgregarAlHistorico={onAgregarAlHistorico} onCerrar={() => setAccesoSamai(null)} />}
       {crear && <ModalCrearDesdeRama crear={crear} proceso={proceso} tiposAccion={tiposAccion} colaboradores={colaboradores} notify={notify} onCrearAudiencia={onCrearAudiencia} onCrearTermino={onCrearTermino} onCreateTipoTermino={onCreateTipoTermino} onCerrar={() => setCrear(null)} />}
     </div>
