@@ -3123,7 +3123,7 @@ const TIPOS_PROCESO_BASE = {
   civil: ['Verbal', 'Verbal sumario', 'Ejecutivo singular', 'Ejecutivo con garantía real', 'Declarativo de responsabilidad civil contractual',
     'Declarativo de responsabilidad civil extracontractual', 'Monitorio', 'Restitución de inmueble arrendado', 'Pertenencia', 'Divisorio', 'Sucesión',
     'Liquidación de sociedad conyugal', 'Insolvencia de persona natural no comerciante', 'Jurisdicción voluntaria'],
-  laboral: ['Ordinario laboral de primera instancia', 'Ordinario laboral de única instancia', 'Ejecutivo laboral', 'Fuero sindical', 'Reintegro laboral',
+  laboral: ['Ordinario laboral', 'Monitorio', 'Ordinario laboral de primera instancia', 'Ordinario laboral de única instancia', 'Ejecutivo laboral', 'Fuero sindical', 'Reintegro laboral',
     'Pensiones y seguridad social', 'Pago de aportes a seguridad social', 'Calificación de pérdida de capacidad laboral', 'Prestaciones sociales y salarios',
     'Acoso laboral', 'Recurso de homologación'],
 };
@@ -3530,6 +3530,26 @@ export async function marcarProcesoRevisado(config, { procesoId, radicado, por }
   const res = await subirContenido(driveId, padre, 'REV-' + String(procesoId).replace(/\D/g, '') + '.json', JSON.stringify({ procesoId, radicado, por, fecha }, null, 2), 'application/json', 'replace');
   if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar la revisión: ' + (await res.text()).substring(0, 160));
   return { fecha, por };
+}
+// Lectura en vivo de las redes (2026-12-01): lo último que se leyó de YouTube, Spotify e Instagram queda guardado en SharePoint (sitio raíz, ADMINISTRACION/Redes/redes-vivo.json) para que todo el equipo
+// lo vea al abrir el informe sin volver a leerlo ni publicar nada en el código. Se reemplaza en cada lectura.
+export const RUTA_REDES = 'ADMINISTRACION/Redes';
+export async function leerRedesVivo(config){
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    const token = await getGraphToken();
+    const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_REDES).replace(/%2F/g, '/') + '/redes-vivo.json:/content', { headers: { Authorization: 'Bearer ' + token } });
+    if(res.status === 404) return null;
+    if(!res.ok) throw new Error('Graph ' + res.status + ' al leer las redes guardadas');
+    return await res.json();
+  }catch(err){ if(/^Graph 404/.test(err.message || '')) return null; throw err; }
+}
+export async function guardarRedesVivo(config, vivo){
+  const driveId = await resolverDriveIdRaiz(config);
+  let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
+  for(const seg of RUTA_REDES.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
+  const res = await subirContenido(driveId, padre, 'redes-vivo.json', JSON.stringify(vivo), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar las redes: ' + (await res.text()).substring(0, 160));
 }
 export const claveValidacionCobro = claveCobro;
 const MAX_ANEXO = 3 * 1024 * 1024;   // Graph acepta adjuntos de hasta ~3 MB en una sola petición; lo más grande va como enlace

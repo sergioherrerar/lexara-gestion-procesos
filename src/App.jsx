@@ -124,6 +124,10 @@ export default function App(){
           novedadesRama={rama.novedades}
           revisandoRama={rama.revisando}
           onRevisarRama={rama.revisarAhora}
+          ultimaRevisionRama={rama.ultima}
+          totalRevisadosRama={rama.totalRevisados}
+          todosEquipoRama={rama.todosEquipo}
+          onCambiarTodosRama={rama.cambiarTodos}
           onAbrirProcesoRama={id => { setPestanaProceso('rama'); app.openProceso(id, { viewOnly: false }); }}
           nombreActual={app.liveMode ? (app.colaboradorActual?.Nombre || '') : ''}
           puedeVerEquipo={app.role === 'Administrador' || app.role === 'Jefe'}

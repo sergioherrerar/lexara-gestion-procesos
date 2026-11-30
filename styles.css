@@ -2626,3 +2626,8 @@
     .mc-max .mini-calendario-celda{min-height:84px; padding:4px; font-size:12px;}
     .mc-ev{font-size:10.5px; padding:1px 4px;}
   }
+
+  /* Balanza de la Rama: resultado de la revisión y opción de incluir a todo el equipo (2026-12-01) */
+  .balanza-ultima{margin:0; padding:8px 14px; font-size:12.5px; background:#e8f5ef; border-top:1px solid #d3e8dd; color:#0b5a43;}
+  .balanza-ultima.error{background:#fdecec; color:#a3281c; border-top-color:#f1c9c4;}
+  .balanza-todos{display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:12.5px; cursor:pointer; border-top:1px solid var(--gris-linea);}

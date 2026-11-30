@@ -2,6 +2,15 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (270)
+- **«Monitorio» en Tipo de proceso cuando el Tipo de acción es Laboral** — pedido del usuario. La lista de Laboral trae ahora **Ordinario laboral**, **Ejecutivo laboral** y **Monitorio** (además de las que ya tenía). Solo aplica a Laboral. Si en la lista «tipos de Accion» de SharePoint ya existe con el mismo nombre, no se repite.
+- **Redes sociales: lectura en vivo automática y compartida (primer paso).** Al abrir el informe se muestra lo último que se guardó en SharePoint (`ADMINISTRACION/Redes/redes-vivo.json`) y, si tiene más de 6 horas, se vuelve a leer YouTube, Spotify e Instagram (con clave) y se guarda de nuevo para todo el equipo, sin pedir «actualiza redes» ni publicar nada en el código. El botón «Actualizar redes» también guarda la lectura.
+
+## 2026-12-01 (269)
+- **Balanza de la Rama: «Revisar ahora» ahora dice qué revisó** — el usuario vio que el botón parecía no hacer nada. La balanza solo revisa los procesos vigentes donde la persona es **Apoderado o Abogado encargado**; si no tiene ninguno (como la cuenta de Soporte) el botón no tenía nada que revisar y no avisaba.
+  - Después de revisar muestra **«Revisado a las HH:MM: N procesos, sin novedades»** (o cuántos tienen novedad, o el error si la Rama no respondió).
+  - Si no hay procesos asignados, lo explica y ofrece la casilla **«Incluir los procesos de todo el equipo»** (se recuerda en el navegador y revisa de inmediato). La primera vez solo toma la foto de partida de esos procesos; avisa de lo que cambie después.
+
 ## 2026-12-01 (268)
 - **Calendario: botones de maximizar y cerrar, y vista a pantalla completa** — pedido del usuario, para poder leer todas las actuaciones. En el encabezado del calendario (arriba a la derecha) hay ahora **«⛶» maximizar** y **«✕» cerrar**. Al maximizar, el mismo calendario ocupa toda la pantalla y cada casilla muestra **escrito** lo de ese día: festivo, audiencias, términos, pendientes y otros eventos (con su radicado y descripción), cada uno con el color de su tipo; el botón cambia a «❐» para volver al tamaño pequeño. Sigue pudiendo cambiar de mes, abrir un día y crear audiencias, términos, pendientes y otros eventos desde ahí. En celular se adapta al ancho.
 

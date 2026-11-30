@@ -1,4 +1,5 @@
-import { Fragment, useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
+import { leerRedesVivo, guardarRedesVivo } from '../lib/graph';
 import { MESES, RED_NOMBRE, ESTADO, BUSTRAL_CALENDARIO, REDES_ORDEN, mesDe, fechaLarga, fechaCorta, totalVistas, nuevosDe, calcularVistaMes, mesesDisponibles, estadisticasPorPublicacion, titulosBustralPorEnlace, claveEnlace, piezasSinPublicarQueCoinciden, fusionarEnVivo } from '../lib/redesSociales';
 import { IconTextButton } from './IconButton';
 import ColumnHeaderMenu from './ColumnHeaderMenu';
@@ -47,7 +48,7 @@ function idYoutube(url){
   const m = String(url || '').match(/[?&]v=([\w-]{6,})/);
   return m ? m[1] : null;
 }
-export default function RedesSocialesInforme({ liveMode, notify, esAdministrador, urlConsulta }){
+export default function RedesSocialesInforme({ liveMode, notify, esAdministrador, urlConsulta, config }){
   const [datosBase, setDatosBase] = useState(null);   // lo guardado en el archivo; `datos` = eso + lo que «Actualizar redes» lee en vivo y enlaza con el calendario
   const [enVivo, setEnVivo] = useState(null);   // lo que hay publicado ahora en YouTube y Spotify (lectura abierta, sin Bustral)
   const fusion = useMemo(() => (datosBase ? fusionarEnVivo(datosBase, enVivo) : { datos: null, nuevas: [] }), [datosBase, enVivo]);
@@ -69,6 +70,31 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
     fetch(`${import.meta.env.BASE_URL}data/redes-publicaciones.json?v=${Date.now()}`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null)).catch(() => null),
   ]).then(([principal, todas]) => (todas ? { ...principal, publicacionesRedes: todas } : principal));
+
+  // Lectura en vivo AUTOMÁTICA y compartida (2026-12-01): al abrir el informe se muestra lo último que se guardó en SharePoint y, si tiene más de 6 horas, se vuelve a leer YouTube/Spotify/Instagram
+  // y se guarda de nuevo para todo el equipo. Así el informe queda al día sin que nadie pida «actualiza redes» ni se publique nada. Solo en vivo (en demo no hay SharePoint).
+  const lecturaAuto = useRef(false);
+  const leerEnVivo = () => (urlConsulta
+    ? fetch(urlConsulta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ redes: true }) }).then(r => r.json()).catch(() => null)
+    : Promise.resolve(null));
+  const [guardadoEn, setGuardadoEn] = useState('');   // cuándo se guardó en SharePoint la última lectura en vivo
+  useEffect(() => {
+    if(!datosBase || lecturaAuto.current || !liveMode || !config) return;
+    lecturaAuto.current = true;
+    (async () => {
+      let guardado = null;
+      try{ guardado = await leerRedesVivo(config); }catch(e){ console.warn('Redes guardadas:', e); }
+      if(guardado && guardado.ok){ setEnVivo(guardado); setGuardadoEn(guardado.leidoEn || ''); }
+      const viejo = !guardado || !guardado.leidoEn || (Date.now() - new Date(guardado.leidoEn).getTime()) > 6 * 3600 * 1000;
+      if(viejo){
+        const vivo = await leerEnVivo();
+        if(vivo && vivo.ok){
+          setEnVivo(vivo);
+          try{ await guardarRedesVivo(config, vivo); setGuardadoEn(vivo.leidoEn || ''); }catch(e){ console.warn('No se pudo guardar la lectura de las redes:', e); }
+        }
+      }
+    })();
+  }, [datosBase]);
 
   useEffect(() => {
     let vivo = true;
@@ -93,6 +119,7 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
       setDatosBase(j);
       if(vivo && vivo.ok){
         setEnVivo(vivo);
+        if(liveMode && config) guardarRedesVivo(config, vivo).then(() => setGuardadoEn(vivo.leidoEn || '')).catch(e => console.warn('No se pudo guardar la lectura de las redes:', e));
         const nuevas = fusionarEnVivo(j, vivo).nuevas;
         notify?.(nuevas.length
           ? 'Redes actualizadas: ' + nuevas.length + (nuevas.length === 1 ? ' publicación nueva detectada' : ' publicaciones nuevas detectadas') + ' — ' + nuevas.map(n => '«' + n.item.titulo + '» (' + (RED_NOMBRE[n.item.red] || n.item.red) + ', ' + fechaCorta(n.item.fecha) + ')' + (n.pieza ? ' ↔ ' + n.pieza.titulo.split(':')[0] : ' (sin pieza del calendario que encaje)')).join('; ') + '. Ya están en el calendario de esta pantalla; Instagram, TikTok y Facebook se leen cuando se pide «actualiza redes» en el chat.'

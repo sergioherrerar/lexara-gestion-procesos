@@ -31,7 +31,7 @@ function IconoBalanza({ cantidad }){
   );
 }
 
-export default function BalanzaRama({ novedades, revisando, onAbrir, onRevisar, disponible }){
+export default function BalanzaRama({ novedades, revisando, onAbrir, onRevisar, disponible, ultima, totalRevisados, todosEquipo, onCambiarTodos }){
   const [abierto, setAbierto] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function BalanzaRama({ novedades, revisando, onAbrir, onRevisar, 
             <span>{n ? `${n} ${n === 1 ? 'proceso con actuación nueva' : 'procesos con actuaciones nuevas'}` : 'La balanza está equilibrada'}</span>
           </div>
           <div className="campana-lista">
-            {lista.length === 0 && <p className="campana-vacia">{revisando ? 'Revisando la Rama Judicial…' : 'Sin actuaciones nuevas en sus procesos vigentes desde la última vez que los revisó.'}</p>}
+            {lista.length === 0 && <p className="campana-vacia">{revisando ? 'Revisando la Rama Judicial…' : totalRevisados === 0 ? 'No tiene procesos vigentes asignados como Apoderado o Abogado encargado, por eso no hay nada que revisar. Marque «Incluir los procesos de todo el equipo» para revisar todos.' : 'Sin actuaciones nuevas en sus ' + totalRevisados + ' procesos vigentes desde la última vez que los revisó.'}</p>}
             {lista.map(x => (
               <button key={x.radicado} type="button" className="campana-item balanza-item" onClick={() => { setAbierto(false); onAbrir(x.procesoId); }}>
                 <div className="campana-item-fila">
@@ -71,6 +71,12 @@ export default function BalanzaRama({ novedades, revisando, onAbrir, onRevisar, 
               </button>
             ))}
           </div>
+          {ultima && (
+            <p className={'balanza-ultima' + (ultima.error ? ' error' : '')} role="status">
+              {ultima.error ? 'No se pudo revisar la Rama: ' + ultima.error : 'Revisado a las ' + new Date(ultima.ts).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) + ': ' + (ultima.total === 0 ? 'no hay procesos para revisar' : ultima.total + (ultima.total === 1 ? ' proceso' : ' procesos')) + (ultima.total && !ultima.nuevas ? ', sin novedades.' : ultima.nuevas ? ', ' + ultima.nuevas + (ultima.nuevas === 1 ? ' con novedad.' : ' con novedades.') : '.')}
+            </p>
+          )}
+          {onCambiarTodos && <label className="balanza-todos"><input type="checkbox" checked={!!todosEquipo} onChange={e => onCambiarTodos(e.target.checked)} /> Incluir los procesos de todo el equipo</label>}
           <div className="balanza-pie">
             <span>Se revisa una vez al día al abrir la app. Al abrir el proceso y su pestaña «Rama Judicial», la novedad se da por vista.</span>
             <button type="button" className="btn-secondary rama-btn" onClick={onRevisar} disabled={revisando}>{revisando ? 'Revisando…' : 'Revisar ahora'}</button>
