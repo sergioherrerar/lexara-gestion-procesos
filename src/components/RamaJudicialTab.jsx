@@ -501,7 +501,13 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
       const d = new Date(); d.setDate(d.getDate() - 150);
       const todos = await leerCorreosBandeja(BUZON_CORREOS, d.toISOString().slice(0, 10), 500);
       const dia = f => { try{ return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(f)); }catch(e){ return String(f || '').slice(0, 10); } };
-      const lista = todos.filter(m => !/sharepoint ?online|sharepointonline/i.test(m.remitente + ' ' + m.remitenteNombre) && procesosDeCorreo(m.asunto + ' ' + m.resumen, [proceso]).length > 0).map(m => ({ ...m, dia: dia(m.fecha) }));
+      // No cuentan los correos de nuestro propio equipo (Soporte, abogados: @lexaraabogados.com), los de RDL (su informe diario cita todos los procesos) ni los avisos de SharePoint.
+      // Excepción: un REENVÍO (RV:/FW:) del equipo sí cuenta, porque suele ser la notificación del despacho que alguien reenvió a Gerencia.
+      const nn = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+      const correosEquipo = new Set((colaboradores || []).map(c => nn(c.Correo)).filter(Boolean));
+      const nombresEquipo = new Set((colaboradores || []).map(c => nn(c.Nombre)).filter(Boolean));
+      const delEquipo = m => (/@(lexaraabogados\.com|rdinlaw\.com)$/i.test(String(m.remitente || '').trim()) || correosEquipo.has(nn(m.remitente)) || nombresEquipo.has(nn(m.remitenteNombre))) && !/^\s*(rv|fw|fwd)\s*:/i.test(m.asunto || '');
+      const lista = todos.filter(m => !/sharepoint ?online|sharepointonline/i.test(m.remitente + ' ' + m.remitenteNombre) && !delEquipo(m) && procesosDeCorreo(m.asunto + ' ' + m.resumen, [proceso]).length > 0).map(m => ({ ...m, dia: dia(m.fecha) }));
       setCorreos({ cargado: true, cargando: false, lista, error: '' });
       notify?.(lista.length ? 'Encontré ' + lista.length + (lista.length === 1 ? ' correo' : ' correos') + ' que citan este proceso; los del mismo día de una actuación salen junto a ella.' : 'No encontré correos que citen este proceso en los últimos 150 días.', lista.length ? 'success' : 'info');
     }catch(err){ console.error(err); setCorreos(c => ({ ...c, cargando: false, error: 'No se pudieron leer los correos: ' + (err && err.message ? err.message : err) })); }

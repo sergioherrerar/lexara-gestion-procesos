@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-11-30 (263)
+- **Correos del despacho de este proceso: ya no cuentan los correos del equipo** — pedido del usuario (los de Soporte, como «Proceso 2010-00398» de Sergio Herrera, salían como si fueran del despacho). Se dejan por fuera los enviados desde cuentas del equipo (@lexaraabogados.com o que coincidan con un colaborador) y los de RDL (su informe diario cita todos los procesos). Excepción: un **reenvío (RV:/FW:)** del equipo sí cuenta, porque suele ser la notificación del despacho reenviada a Gerencia.
+
 ## 2026-11-30 (262)
 - **Corrección: «Auto en Drive de RDL» abría el mismo auto en todas las actuaciones** — lo vio el usuario (todas abrían el auto de 2026). Causa: el enlace que RDL pone en el radicado de cada informe es el del **último auto** del proceso (un solo archivo), no el de cada actuación, y yo lo había tratado como una carpeta.
   - El botón **ya no sale en todas las actuaciones**: solo en las que son de la misma fecha que ese último auto que RDL enlazó.
