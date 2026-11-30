@@ -4,6 +4,8 @@ import { aplicarFotos, aplicarVinculos, claveVinculo, candidatosParaPieza } from
 import RedesSeguidoresFoto from './RedesSeguidoresFoto';
 import RedesVincularModal from './RedesVincularModal';
 import RedesComparativo from './RedesComparativo';
+import RedesCalendarioGrid from './RedesCalendarioGrid';
+import RedesGraficas from './RedesGraficas';
 import RedesResumenMes from './RedesResumenMes';
 import { MESES, RED_NOMBRE, ESTADO, BUSTRAL_CALENDARIO, REDES_ORDEN, mesDe, fechaLarga, fechaCorta, totalVistas, nuevosDe, calcularVistaMes, mesesDisponibles, estadisticasPorPublicacion, titulosBustralPorEnlace, claveEnlace, piezasSinPublicarQueCoinciden, fusionarEnVivo } from '../lib/redesSociales';
 import { IconTextButton } from './IconButton';
@@ -116,6 +118,7 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
   const [mes, setMes] = useState('');
   // Pestañas internas (2026-12-01): la hoja era una sola pantalla de unos 9.500 px; ahora se ve una parte a la vez.
   const [pestana, setPestana] = useState('resumen');
+  const [vistaCal, setVistaCal] = useState('cuadricula');   // 'cuadricula' | 'lista' (calendario del mes)
   const [abierta, setAbierta] = useState(null);
   const [desplegadas, setDesplegadas] = useState(() => new Set());   // publicaciones del calendario con su nota y estadísticas a la vista
   const alternarFila = clave => setDesplegadas(prev => { const s = new Set(prev); if(s.has(clave)) s.delete(clave); else s.add(clave); return s; }); useEffect(() => { setDesplegadas(new Set()); }, [mes, datos]);   // siempre se empieza con todo cerrado: al entrar, al cambiar de mes y al recargar los datos
@@ -383,13 +386,13 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
         </div>
         <div className="redes-kpi">
           <span className="redes-kpi-n">{vista.mas ? fmt(totalVistas(vista.mas.p)) : '—'}</span>
-          <span className="redes-kpi-t">Más vista (YouTube + TikTok)</span>
+          <span className="redes-kpi-t">Más vista (todas las redes)</span>
           <span className="redes-kpi-s">{vista.mas ? vista.mas.p.titulo : 'Sin vistas públicas en este mes'}</span>
           {vista.mas && <FechasKpi p={vista.mas.p} datos={datos} />}
         </div>
         <div className="redes-kpi">
           <span className="redes-kpi-n">{vista.menos ? fmt(totalVistas(vista.menos.p)) : '—'}</span>
-          <span className="redes-kpi-t">Menos vista (YouTube + TikTok)</span>
+          <span className="redes-kpi-t">Menos vista (todas las redes)</span>
           <span className="redes-kpi-s">{vista.menos ? vista.menos.p.titulo : 'Se necesitan al menos 2 piezas con vistas'}</span>
           {vista.menos && <FechasKpi p={vista.menos.p} datos={datos} />}
         </div>
@@ -397,11 +400,18 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
       </div>
       </div>
 
+      {pestana === 'resumen' && <RedesGraficas datos={datos} mes={mes} />}
+
       <div hidden={pestana !== 'calendario'}>
       <div className="redes-seccion">
         <h3>Calendario de {MESES[mm - 1]} {anio}: lo programado frente a lo publicado</h3>
         <p className="save-hint" style={{margin:'0 0 8px'}}>Haz clic en una publicación para desplegar su nota de Bustral y sus estadísticas (y desde ahí ver el copy y los enlaces). «Programada» es la fecha que tiene la pieza en el calendario de Bustral. Aprobar u objetar se hace en Bustral con tu sesión: el enlace abre su calendario.{datos.bustralPanel && <> Las notas que dejó quien objetó cada pieza en Bustral se leyeron el {fechaLarga(datos.bustralPanel.leido)} y se actualizan al pedir «actualiza redes». Por aprobar hoy: {datos.bustralPanel.porAprobar}.</>}</p>
-        <div className="table-wrap">
+        <div className="redes-vista-cal" role="tablist" aria-label="Cómo ver el calendario">
+          <button type="button" role="tab" aria-selected={vistaCal === 'cuadricula'} className={vistaCal === 'cuadricula' ? 'activa' : ''} onClick={() => setVistaCal('cuadricula')}>Cuadrícula</button>
+          <button type="button" role="tab" aria-selected={vistaCal === 'lista'} className={vistaCal === 'lista' ? 'activa' : ''} onClick={() => setVistaCal('lista')}>Lista con detalle</button>
+        </div>
+        {vistaCal === 'cuadricula' && (vista.filas.length ? <RedesCalendarioGrid filas={vista.filas} mes={mes} onAbrir={abrir} /> : <p className="redes-vacio">No hay publicaciones ni programación de este mes en la última lectura de Bustral.</p>)}
+        <div className="table-wrap" hidden={vistaCal !== 'lista'}>
           <table className="redes-tabla redes-tabla-cal">
             <thead><tr><th>Pieza</th><th>Aprobación</th><th>Cumplimiento</th><th>Programada (Bustral)</th><th>Publicada</th><th>Aprobar u objetar</th></tr></thead>
             <tbody>
@@ -561,7 +571,7 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
         </div>
       )}
 
-      <p className="save-hint">{datos.fuente} Las vistas por publicación solo se ven en YouTube y TikTok (Bustral, Facebook e Instagram no las entregan por pieza; Bustral tampoco mide TikTok, LinkedIn ni Spotify). «Nuevos seguidores del mes» de Instagram se podrá medir cuando se guarde un conteo mensual.</p>
+      <p className="save-hint">{datos.fuente} Las vistas por publicación se ven en YouTube, Instagram y TikTok (Bustral y Facebook no las entregan por pieza; Bustral tampoco mide TikTok, LinkedIn ni Spotify). «Nuevos seguidores del mes» de Instagram se podrá medir cuando se guarde un conteo mensual.</p>
 
       </div>
 

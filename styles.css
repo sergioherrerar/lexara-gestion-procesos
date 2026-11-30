@@ -2681,3 +2681,52 @@
   .redes-punto-ico{flex:0 0 20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#fff; background:#8aa0a8; margin-top:1px;}
   .redes-punto--bien .redes-punto-ico{background:#1f9d6b;}
   .redes-punto--atencion .redes-punto-ico{background:#e07b17;}
+
+  /* Redes: calendario en cuadrícula mensual (2026-12-01) */
+  .redes-vista-cal{display:inline-flex; gap:0; border:1px solid var(--gris-linea); border-radius:999px; overflow:hidden; margin:0 0 10px;}
+  .redes-vista-cal button{padding:6px 16px; border:none; background:#fff; cursor:pointer; font-family:inherit; font-size:13px; font-weight:600; color:var(--texto);}
+  .redes-vista-cal button.activa{background:var(--verde-oscuro); color:#fff;}
+  .redes-grid-wrap{overflow-x:auto;}
+  .redes-grid-leyenda{display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; margin:0 0 8px; color:var(--texto-suave);}
+  .redes-grid-leyenda span{display:inline-flex; align-items:center; gap:6px;}
+  .redes-grid-leyenda i{width:12px; height:12px; border-radius:3px; display:inline-block;}
+  .redes-grid{display:grid; grid-template-columns:repeat(7, minmax(92px, 1fr)); gap:4px; min-width:660px;}
+  .redes-grid-dia-nombre{text-align:center; font-size:12px; font-weight:700; color:var(--verde-oscuro); padding:4px 0; background:var(--gris-claro); border-radius:6px;}
+  .redes-grid-celda{min-height:88px; border:1px solid var(--gris-linea); border-radius:8px; padding:4px; background:#fff; display:flex; flex-direction:column; gap:3px;}
+  .redes-grid-celda.finde{background:#f6f7f5;}
+  .redes-grid-celda.vacia{border-color:transparent; background:transparent;}
+  .redes-grid-celda.hoy{box-shadow:inset 0 0 0 2px var(--verde-oscuro);}
+  .redes-grid-num{font-size:12.5px; font-weight:700; color:var(--texto-suave);}
+  .redes-grid-celda.hoy .redes-grid-num{color:var(--verde-oscuro);}
+  .redes-grid-pieza{display:block; width:100%; text-align:left; font-family:inherit; font-size:11px; line-height:1.25; padding:3px 6px; border-radius:5px; border:1px solid transparent; cursor:pointer; word-break:break-word;}
+  .redes-grid-pieza small{display:block; font-size:10px; opacity:.85;}
+  .redes-gc--ok{background:#d7f2e4; border-color:#9fd6b9; color:#0b5a43;}
+  .redes-gc--tarde{background:#ffe9cf; border-color:#f0c58b; color:#8a4a07;}
+  .redes-gc--vencida{background:#fbd5d1; border-color:#e7968f; color:#8c1d14;}
+  .redes-gc--objetada{background:#fff; border-color:#d9534f; color:#a3281c; border-style:dashed;}
+  .redes-gc--aprobar{background:#fff3c4; border-color:#e6c75c; color:#6b5200;}
+  .redes-gc--prog{background:#e8eef6; border-color:#bccbe0; color:#2f4a73;}
+  .redes-gc--extra{background:#eef6f9; border-color:#b9d6e0; color:#2b5d70;}
+  .redes-grid-leyenda i.redes-gc{border:1px solid;}
+  .redes-obj-marca{color:#a3281c; font-weight:700;}
+
+  /* Redes: gráficas de tendencia (2026-12-01) */
+  .redes-graficas h4{margin:0 0 6px; font-size:14px; color:var(--verde-oscuro);}
+  .redes-barras-leyenda{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--texto-suave); margin:0 0 6px;}
+  .redes-barras-leyenda span{display:inline-flex; align-items:center; gap:6px;}
+  .redes-barras-leyenda i{width:11px; height:11px; border-radius:3px; display:inline-block;}
+  .redes-barras{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px;}
+  .redes-barras li{display:grid; grid-template-columns:minmax(120px, 30%) 1fr 64px; gap:10px; align-items:center; font-size:12.5px;}
+  .redes-barra-titulo{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .redes-barra-pista{display:flex; height:18px; background:var(--gris-claro); border-radius:5px; overflow:hidden;}
+  .redes-barra-seg{height:100%; display:block;}
+  .redes-barra-total{text-align:right; font-weight:700; font-variant-numeric:tabular-nums;}
+  .redes-cols-fila{display:flex; flex-wrap:wrap; gap:18px 36px; margin-top:16px;}
+  .redes-cols-bloque{flex:1 1 260px;}
+  .redes-cols{display:flex; align-items:flex-end; gap:12px; min-height:150px; padding:4px 2px 0; border-bottom:1px solid var(--gris-linea);}
+  .redes-col{display:flex; flex-direction:column; align-items:center; gap:3px; flex:1; max-width:72px;}
+  .redes-col-barra{width:100%; background:#b9cbc6; border-radius:5px 5px 0 0;}
+  .redes-col.actual .redes-col-barra{background:var(--verde-oscuro);}
+  .redes-col-valor{font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums;}
+  .redes-col-mes{font-size:11px; color:var(--texto-suave); margin-top:2px; text-transform:capitalize;}
+  @media (max-width:700px){ .redes-barras li{grid-template-columns:1fr 56px;} .redes-barra-titulo{grid-column:1 / -1;} .redes-barra-pista{grid-column:1;} }

@@ -1,6 +1,6 @@
 // Resumen automático del mes (2026-12-01): las conclusiones que normalmente se escribirían a mano para el informe de redes, calculadas con los mismos datos del informe.
 // → [{ tipo: 'bien' | 'atencion' | 'info', texto }]: cada punto es una frase lista para leer o copiar.
-import { calcularVistaMes, comparativoMes, filasDeRedes, totalVistas, fechaCorta, MESES, RED_NOMBRE } from './redesSociales';
+import { calcularVistaMes, comparativoMes, filasDeRedes, totalVistas, fechaCorta, serieMensual, MESES, RED_NOMBRE } from './redesSociales';
 import { tendenciaSeguidores } from './redesExtras';
 
 const fmt = n => Number(n).toLocaleString('es-CO');
@@ -28,10 +28,20 @@ export function resumenDelMes(datos, mes, hoyISO){
     puntos.push({ tipo, texto });
   }
 
+  // 1b. Frente al mes anterior
+  const serie = serieMensual(datos);
+  const i = serie.findIndex(s => s.mes === mes);
+  if(i > 0 && serie[i].piezas > 0){
+    const a = serie[i - 1], h = serie[i];
+    const dp = h.piezas - a.piezas;
+    const pv = a.vistas > 0 ? Math.round((h.vistas - a.vistas) / a.vistas * 100) : null;
+    puntos.push({ tipo: (pv != null && pv < 0) ? 'atencion' : 'info', texto: `Frente a ${MESES[Number(a.mes.slice(5, 7)) - 1]}: ${dp === 0 ? 'las mismas piezas' : (dp > 0 ? '+' : '') + dp + ' ' + (Math.abs(dp) === 1 ? 'pieza' : 'piezas')} y ${fmt(h.vistas)} vistas${pv != null ? ' (' + (pv > 0 ? '+' : '') + pv + '%)' : ''}.` });
+  }
+
   // 2. Lo que mejor funcionó
   if(vista.mas){
     const v = totalVistas(vista.mas.p);
-    puntos.push({ tipo: 'bien', texto: `La pieza más vista fue «${corto(vista.mas.p.titulo, 70)}» con ${fmt(v)} vistas (YouTube y TikTok).` + (vista.menos ? ` La menos vista, «${corto(vista.menos.p.titulo, 70)}», tuvo ${fmt(totalVistas(vista.menos.p))}.` : '') });
+    puntos.push({ tipo: 'bien', texto: `La pieza más vista fue «${corto(vista.mas.p.titulo, 70)}» con ${fmt(v)} vistas (sumando las redes que entregan vistas).` + (vista.menos ? ` La menos vista, «${corto(vista.menos.p.titulo, 70)}», tuvo ${fmt(totalVistas(vista.menos.p))}.` : '') });
   }
 
   // 3. Diferencias entre Bustral y lo publicado

@@ -28,7 +28,7 @@ export async function generarInformeRedesExcel(datos, mes){
   const wb = new ExcelJS.Workbook();
 
   const ws = wb.addWorksheet('Calendario');
-  const columnas = ['Programada (Bustral)', 'Pieza', 'Estado de aprobación', 'Fecha de objeción', 'Fecha de aprobación', 'Publicada el', 'Hora de publicación', 'Redes', 'Cumplimiento', 'Vistas (YouTube + TikTok)', 'Nota de Bustral (objeción)'];
+  const columnas = ['Programada (Bustral)', 'Pieza', 'Estado de aprobación', 'Fecha de objeción', 'Fecha de aprobación', 'Publicada el', 'Hora de publicación', 'Redes', 'Cumplimiento', 'Vistas (todas las redes)', 'Nota de Bustral (objeción)'];
   ws.columns = [16, 58, 20, 18, 18, 14, 14, 30, 30, 16, 60].map(width => ({ width }));
   estilizarEncabezadoXlsx(ws.addRow(columnas));
   filas.forEach(x => {

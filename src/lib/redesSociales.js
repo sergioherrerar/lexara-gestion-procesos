@@ -330,3 +330,32 @@ export function filasDeRedes(datos, hoyISO){
   if(edad != null && edad > 8) filas.push({ clave: 'redes|datos-viejos|' + lectura, tipo: 'redes', fecha: hoy, hora: '', radicado: '', cliente: '', responsable: 'Soporte', vencido: false, texto: 'El calendario de Bustral se leyó hace ' + edad + ' días (Bustral entrega su reporte cada semana): hay que actualizar el informe de redes.', color: 'naranja', etiqueta: 'Datos viejos' });
   return filas.sort((a, b) => (a.color === b.color ? String(a.fecha).localeCompare(String(b.fecha)) : a.color === 'rojo' ? -1 : 1));
 }
+
+// Series para las gráficas del informe (2026-12-01).
+/** Piezas publicadas y vistas (YouTube + TikTok) por mes, sin huecos: [{ mes: 'AAAA-MM', piezas, vistas }]. */
+export function serieMensual(datos){
+  const mapa = new Map();
+  (datos.publicadas || []).forEach(p => {
+    const m = mesDe(p.fecha); if(!m) return;
+    const e = mapa.get(m) || { mes: m, piezas: 0, vistas: 0 };
+    e.piezas += 1; e.vistas += totalVistas(p);
+    mapa.set(m, e);
+  });
+  const claves = [...mapa.keys()].sort();
+  if(!claves.length) return [];
+  const salida = [];
+  let [a, m] = claves[0].split('-').map(Number);
+  const [af, mf] = claves[claves.length - 1].split('-').map(Number);
+  while(a < af || (a === af && m <= mf)){
+    const k = `${a}-${String(m).padStart(2, '0')}`;
+    salida.push(mapa.get(k) || { mes: k, piezas: 0, vistas: 0 });
+    m += 1; if(m > 12){ m = 1; a += 1; }
+  }
+  return salida;
+}
+/** Las piezas del mes con más vistas (YouTube y TikTok por separado), de más a menos: [{ titulo, fecha, total, partes: [{ red, valor }] }]. */
+export function vistasPorPieza(datos, mes, max = 10){
+  return (datos.publicadas || []).filter(p => mesDe(p.fecha) === mes)
+    .map(p => ({ titulo: p.titulo, fecha: p.fecha, total: totalVistas(p), partes: Object.entries(p.vistas || {}).filter(([, v]) => Number(v) > 0).map(([red, valor]) => ({ red, valor: Number(valor) })).sort((x, y) => y.valor - x.valor) }))
+    .filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, max);
+}

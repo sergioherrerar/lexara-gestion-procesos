@@ -2,6 +2,16 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (280)
+- **Redes sociales: gráficas de tendencia** (pestaña Resumen, debajo de las tarjetas):
+  - **Vistas por pieza en el mes:** barras horizontales de las 10 piezas más vistas, con el número escrito y **lo que aportó cada red** en colores (YouTube, TikTok, Instagram…).
+  - **Piezas publicadas por mes** y **Vistas por mes:** columnas de agosto al mes actual, con el mes elegido resaltado. En la prueba: octubre 11 piezas y 4.654 vistas; noviembre 8 piezas y 10.418 vistas.
+  - El **resumen del mes** suma una frase de comparación con el mes anterior («Frente a octubre: -3 piezas y 10.418 vistas (+124%)»).
+- **Corrección de etiquetas:** las vistas del informe suman todas las redes que las entregan, también **Instagram**, pero las tarjetas, el Excel y el pie decían «YouTube + TikTok». Ahora dicen «todas las redes».
+
+## 2026-12-01 (279)
+- **Redes sociales: calendario del mes en cuadrícula** (pestaña Calendario) — cada día muestra sus piezas con un color según lo que les pasó: **verde** salió a tiempo, **naranja** salió con retraso (con el día en que salió), **rojo** vencida sin publicar, **rojo punteado** video objetado, **amarillo** por aprobar, **azul** programada o aprobada, y celeste las publicadas sin estar programadas. Las piezas que Bustral sigue teniendo como **objetadas aunque ya salieron** llevan la marca «⚠ objetada en Bustral». Un clic en una pieza abre su detalle (copy, enlaces, estadísticas). El día de hoy sale resaltado. Arriba se elige entre **Cuadrícula** y **Lista con detalle** (la tabla de antes). En pantallas angostas la cuadrícula se desplaza de lado.
+
 ## 2026-12-01 (278)
 - **Campana de redes: aviso de novedad cuando cambia algo en Bustral** — el portal guarda una «foto» de los estados y fechas de cada pieza del calendario de Bustral (SharePoint, `ADMINISTRACION/Redes/estados-bustral.json`) y, cuando se vuelve a leer el calendario, la compara con la anterior y deja una novedad por cada cambio, en la campana con el tipo **«Novedad en Bustral»** (para Soporte y Administrador/Jefe, durante 7 días, con el botón «Atendido»):
   - **Cambio de estado**, por ejemplo «Cambió de Video objetado a Video aprobado» (en verde si es una mejora).
