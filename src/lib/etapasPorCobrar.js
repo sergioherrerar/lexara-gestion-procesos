@@ -7,14 +7,19 @@ const iso = v => String(v || '').slice(0, 10);
 
 // Cómo se reconoce que pasó cada etapa (nombres de ETAPA_CONTRATO_OPTIONS, normalizados). 'poder' se detecta por correo; sin regla = manual.
 const REGLAS = [
-  { etapas: ['entrega de poder', 'entrega poder demanda'], tipo: 'poder', nombre: 'El cliente envió el poder' },
+  { etapas: ['entrega de poder', 'entrega poder', 'entrega poder demanda'], tipo: 'poder', nombre: 'El cliente envió el poder' },
   { etapas: ['radicacion demanda'], re: /acta de reparto|reparto|radicacion de la demanda|demanda radicada|radica demanda/, nombre: 'Radicación de la demanda' },
   { etapas: ['admision'], re: /admite (la )?demanda|admision de la demanda|auto admite|admitir la demanda|admitase la demanda/, nombre: 'Auto que admite la demanda' },
   { etapas: ['reforma'], re: /reforma (de )?(la )?demanda/, nombre: 'Reforma de la demanda' },
   { etapas: ['contestacion', 'radicacion de contestacion'], re: /contestacion (de )?(la )?demanda|contesta(r)? (la )?demanda|por contestada|tiene por contestada|traslado (de )?(las )?excepciones/, nombre: 'Contestación de la demanda' },
-  { etapas: ['pronunciamiento frente a las exepciones', 'pronunciamiento frente a las excepciones'], re: /pronunciamiento.*excepciones|descorre.*excepciones|traslado (de )?(las )?excepciones/, nombre: 'Traslado o pronunciamiento sobre excepciones' },
+  { etapas: ['pronunciamiento frente a las exepciones', 'pronunciamiento frente a las excepciones', 'pro frente a las exepciones', 'pro frente a las excepciones'], re: /pronunciamiento.*excepciones|descorre.*excepciones|traslado (de )?(las )?excepciones/, nombre: 'Traslado o pronunciamiento sobre excepciones' },
   { etapas: ['escrito de oposicion'], re: /oposicion/, nombre: 'Escrito de oposición' },
-  { etapas: ['audiencia de conciliacion', 'acta audiencia'], re: /acta (de )?audiencia|acta audiencia|registro de audiencia|audiencia (inicial|de conciliacion|de tramite|de pruebas|de juzgamiento) (realizada|celebrada|llevada)|se (realizo|llevo a cabo) (la )?audiencia/, nombre: 'Audiencia realizada (acta)' },
+  { etapas: ['audiencia de conciliacion', 'acta audiencia', 'acta de audiencia'], re: /acta (de )?audiencia|acta audiencia|registro de audiencia|audiencia (inicial|de conciliacion|de tramite|de pruebas|de juzgamiento) (realizada|celebrada|llevada)|se (realizo|llevo a cabo) (la )?audiencia/, nombre: 'Audiencia realizada (acta)' },
+  // Agregadas 2026-12-01: etapas que estaban en la lista de etapas del contrato y no tenían regla (audiencias del CPTSS, conciliación y recurso de reposición).
+  { etapas: ['aud articulo 72', 'audiencia articulo 72'], re: /articulo 72|art 72/, excluir: /fija fecha|fijar fecha|auto fija|senala fecha/, nombre: 'Audiencia del artículo 72 (CPTSS)' },
+  { etapas: ['aud articulo 77 del cpl y ss', 'audiencia articulo 77'], re: /articulo 77|art 77/, excluir: /fija fecha|fijar fecha|auto fija|senala fecha/, nombre: 'Audiencia del artículo 77 (CPTSS)' },
+  { etapas: ['radicacion conciliacion'], re: /solicitud de conciliacion|radicacion (de la )?(solicitud de )?conciliacion|radica (la )?(solicitud de )?conciliacion|conciliacion extrajudicial/, nombre: 'Radicación de la conciliación' },
+  { etapas: ['recurso de reposicion'], re: /recurso de reposicion|escrito de reposicion|interpone (el )?recurso de reposicion|presenta (el )?recurso de reposicion/, nombre: 'Recurso de reposición' },
   { etapas: ['auto de pruebas'], re: /decreta(n)? (las )?pruebas|auto (de )?pruebas|decreto de pruebas|abre a pruebas|auto que decreta/, nombre: 'Auto que decreta pruebas' },
   { etapas: ['sentencia 2da'], re: /segunda instancia|sentencia.*(2da|2a instancia)|apelacion de (la )?sentencia.*(confirma|revoca|modifica)|(confirma|revoca|modifica) (la )?sentencia/, nombre: 'Sentencia de segunda instancia' },
   { etapas: ['sentencia 1ra'], re: /sentencia|fallo de primera|fallo/, excluir: /segunda instancia|2da|2a instancia|proyecto de sentencia|fija fecha.*sentencia|audiencia de (juzgamiento|sentencia)/, nombre: 'Sentencia de primera instancia' },
@@ -88,7 +93,7 @@ export function etapasDeContratosMensuales(formasPago){
 export function borradorDeCobro(item, { smmlv = 0, clientes = [], hoy = new Date(), etiquetaEtapa = e => e, fmtMonto = v => String(v) } = {}){
   const p = item.proceso || {};
   const cli = (clientes || []).find(c => String(c.RazonSocial || '') === String(p.Cliente || ''));
-  const valor = smmlv > 0 && item.salarios > 0 ? item.salarios * smmlv : 0;
+  const valor = smmlv > 0 && item.salarios > 0 && item.salarios <= 500 ? item.salarios * smmlv : 0;   // más de 500 «salarios» es un dato mal escrito: no se calcula el valor
   return {
     CodigoCliente: cli ? String(cli.id) : '',
     Contrato: item.fp.Contrato || p.NumeroContrato || '',
@@ -103,4 +108,17 @@ export function borradorDeCobro(item, { smmlv = 0, clientes = [], hoy = new Date
     Cantidad1: '1',
     ValorUnitario1: valor ? fmtMonto(valor) : '',
   };
+}
+
+// Revisión recordada y salario mínimo por año (2026-12-01).
+/** Huella corta de un texto (para saber si el Histórico de un proceso cambió desde la última revisión). */
+export function hashTexto(s){ let h = 5381; const t = String(s || ''); for(let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); }
+/** Salario mínimo por año de referencia cuando nadie lo ha guardado todavía: 2026 = $1.750.905. */
+export const SMMLV_PREDETERMINADO = { 2026: 1750905 };
+/** Salario mínimo del año: el que se guardó para todo el equipo; si no hay, el predeterminado. → { valor, origen: 'guardado' | 'predeterminado' | null } */
+export function smmlvDelAnio(parametros, anio){
+  const g = parametros && parametros.smmlv && Number(parametros.smmlv[anio]);
+  if(g > 0) return { valor: g, origen: 'guardado' };
+  if(SMMLV_PREDETERMINADO[anio]) return { valor: SMMLV_PREDETERMINADO[anio], origen: 'predeterminado' };
+  return { valor: 0, origen: null };
 }

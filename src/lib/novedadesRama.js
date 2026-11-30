@@ -47,7 +47,7 @@ export function novedadesGuardadas(usuario, lista){
   }).filter(n => n.procesoId != null);
 }
 
-async function resumenesDeLote(url, radicados){
+export async function resumenesDeLote(url, radicados){
   try{
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ radicados }) });
     const datos = await res.json().catch(() => null);

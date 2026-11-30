@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ValidarEtapaModal from './ValidarEtapaModal';
-import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro } from '../lib/graph';
+import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros } from '../lib/graph';
+import { resumenesDeLote } from '../lib/novedadesRama';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
 import { procesosDeCorreo } from '../lib/ramaResumen';
 import { etiquetaEtapa } from '../lib/propuestaServicios';
-import { etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
+import { hashTexto, smmlvDelAnio, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
 
 // «Etapas por cobrar» (2026-11-27, pedido del usuario). En Informes se REVISA (qué etapas de las formas de pago ya pasaron y todavía no tienen factura ni orden de compra) y en Administración, además,
 // se GENERA la orden de compra o la factura de esa etapa (abre el borrador ya lleno; no se guarda hasta «Guardar cambios»). Se revisan todos los procesos que tienen etapas sin cobrar. Es una pista con su evidencia:
@@ -22,6 +23,12 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const [filtro, setFiltro] = useState('pasadas');
   const [smmlv, setSmmlv] = useState(() => { try{ return localStorage.getItem(CLAVE_SMMLV) || ''; }catch(e){ return ''; } });
   const cancelar = useRef(false);
+  // Revisión recordada (2026-12-01): lo último que se revisó queda guardado en SharePoint para todo el equipo; al abrir la pestaña se ve al instante y, si tiene más de 24 horas o hay etapas nuevas, se
+  // revisa sola, y solo se vuelve a consultar la Rama de los procesos con actuaciones nuevas o con otro Histórico.
+  const [cache, setCache] = useState(undefined);   // undefined: cargando; null: no hay; { generado, procesos }
+  const [parametros, setParametros] = useState({});   // { smmlv: { 2026: 1750905 } } compartido
+  const [estadisticas, setEstadisticas] = useState(null);   // { consultados, reutilizados } de la última revisión de esta sesión
+  const autoHecha = useRef(false);
   const [validaciones, setValidaciones] = useState({});   // clave contrato+etapa -> certificación del abogado
   const [validando, setValidando] = useState(null);   // fila que se está validando
   useEffect(() => { if(liveMode){ listarValidacionesCobro(config).then(setValidaciones).catch(e => console.error(e)); } }, [liveMode]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -31,59 +38,136 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const conProceso = pendientes.filter(x => x.proceso);
   const deMensuales = useMemo(() => etapasDeContratosMensuales(formasPago), [formasPago]);
 
-  async function revisar(){
-    setError(''); setResultados(null); cancelar.current = false;
+  // Resultado de cada etapa a partir de lo recordado (sin consultar nada). Las que no tienen proceso o no se detectan solas se calculan directo.
+  function desdeCache(c){
+    const r = {};
+    pendientes.forEach(x => {
+      if(!x.proceso){ r[x.clave] = { estado: 'sin-proceso' }; return; }
+      if(!reglaDeEtapa(x.etapa)){ r[x.clave] = { estado: 'manual' }; return; }
+      const e = c && c.procesos && c.procesos[String(x.proceso.id)] && c.procesos[String(x.proceso.id)].etapas[x.clave];
+      if(e && e.etapa === x.etapa) r[x.clave] = e.res;
+    });
+    return r;
+  }
+  async function revisar({ forzar = false, auto = false } = {}){
+    if(fase) return;
+    setError(''); cancelar.current = false;
     try{
       const resultado = {};
       // procesos distintos con etapas sin cobrar
       const porProceso = new Map();
       pendientes.forEach(x => { if(x.proceso){ if(!porProceso.has(x.proceso.id)) porProceso.set(x.proceso.id, { proceso: x.proceso, etapas: [] }); porProceso.get(x.proceso.id).etapas.push(x); } });
       const objetivos = [...porProceso.values()];
-      // correos del poder (solo si alguna etapa es «Entrega de poder»)
+      const radDe = p => { const r = numerosDelProceso(p).principal; return r && r.length === 23 ? r : ''; };
+      // 1) La fecha de la última actuación de cada proceso (consulta liviana, por lotes): solo se vuelve a leer a fondo lo que cambió.
+      const ultimas = {};
+      if(liveMode && url){
+        setFase('rama'); setProgreso({ hecho: 0, total: objetivos.length });
+        const rads = [...new Set(objetivos.map(o => radDe(o.proceso)).filter(Boolean))];
+        for(let i = 0; i < rads.length; i += 15){ try{ Object.assign(ultimas, await resumenesDeLote(url, rads.slice(i, i + 15))); }catch(e){ /* se lee proceso por proceso */ } }
+      }
+      const previo = (cache && cache.procesos) || {};
+      const huellaDe = o => hashTexto(stripHtml(String(o.proceso.Historico || '')));
+      const ultDe = o => { const u = ultimas[radDe(o.proceso)]; return u && u.ok && u.fechaUltimaActuacion ? String(u.fechaUltimaActuacion).slice(0, 10) : null; };
+      const reutilizar = new Set();
+      if(!forzar) objetivos.forEach(o => {
+        const e = previo[String(o.proceso.id)]; const ult = ultDe(o);
+        if(!e || ult === null || e.ult !== ult || e.hh !== huellaDe(o)) return;
+        // las etapas de «entrega de poder» sin evidencia se vuelven a mirar siempre (el correo puede haber llegado)
+        if(o.etapas.every(x => { const g = e.etapas[x.clave]; return g && g.etapa === x.etapa && !(reglaDeEtapa(x.etapa)?.tipo === 'poder' && g.res && g.res.estado === 'sin-evidencia'); })) reutilizar.add(String(o.proceso.id));
+      });
+      const aConsultar = objetivos.filter(o => !reutilizar.has(String(o.proceso.id)));
+      // 2) correos del poder (solo si alguna etapa pendiente de consultar es «Entrega de poder»)
       let correos = [];
-      if(liveMode && pendientes.some(x => reglaDeEtapa(x.etapa)?.tipo === 'poder')){
+      if(liveMode && aConsultar.some(o => o.etapas.some(x => reglaDeEtapa(x.etapa)?.tipo === 'poder'))){
         setFase('correos');
         try{ const d = new Date(); d.setDate(d.getDate() - 400); correos = await leerCorreosBandeja(CORREO_GERENCIA_ACCESO || 'gerencia@lexaraabogados.com', d.toISOString().slice(0, 10)); }
-        catch(e){ console.error(e); setError('No se pudo leer el correo de Gerencia para detectar los poderes: ' + mensajeError(e)); }
+        catch(e){ console.error(e); if(!auto) setError('No se pudo leer el correo de Gerencia para detectar los poderes: ' + mensajeError(e)); }
       }
-      setFase('rama'); setProgreso({ hecho: 0, total: objetivos.length });
-      let indice = 0, hechos = 0;
+      // 3) lo reutilizado se copia; lo demás se consulta (3 a la vez)
+      const nuevoCache = {};
+      objetivos.filter(o => reutilizar.has(String(o.proceso.id))).forEach(o => { const e = previo[String(o.proceso.id)]; nuevoCache[String(o.proceso.id)] = e; o.etapas.forEach(x => { resultado[x.clave] = e.etapas[x.clave].res; }); });
+      setFase('rama'); setProgreso({ hecho: reutilizar.size, total: objetivos.length });
+      let indice = 0, hechos = reutilizar.size;
       await Promise.all(Array.from({ length: 3 }, async () => {
-        while(indice < objetivos.length && !cancelar.current){
-          const o = objetivos[indice++];
-          let actuaciones = [];
+        while(indice < aConsultar.length && !cancelar.current){
+          const o = aConsultar[indice++];
+          let actuaciones = [], ultLeida = ultDe(o);
           if(liveMode && url){
-            try{ const rad = numerosDelProceso(o.proceso).principal; if(rad && rad.length === 23){ const d = await consultarRama(url, rad, { paginas: 3 }); actuaciones = (d.procesos && d.procesos[0] && d.procesos[0].actuaciones) || []; } }
+            try{ const rad = radDe(o.proceso); if(rad){ const d = await consultarRama(url, rad, { paginas: 3, forzar: true }); const p0 = d.procesos && d.procesos[0]; actuaciones = (p0 && p0.actuaciones) || []; if(ultLeida === null && p0 && p0.fechaUltimaActuacion) ultLeida = String(p0.fechaUltimaActuacion).slice(0, 10); } }
             catch(e){ /* sin Rama para este proceso: se mira el Histórico */ }
           }
           const historico = stripHtml(String(o.proceso.Historico || ''));
+          const guardar = {};
           o.etapas.forEach(x => {
             const regla = reglaDeEtapa(x.etapa);
-            if(!regla){ resultado[x.clave] = { estado: 'manual' }; return; }
-            let ev = null;
-            if(regla.tipo === 'poder') ev = detectarPoderEnCorreos(correos, o.proceso, procesosDeCorreo);
-            else ev = detectarEnActuaciones(regla, actuaciones) || detectarEnHistorico(regla, historico);
-            resultado[x.clave] = ev ? { estado: 'pasada', evidencia: ev, nombre: regla.nombre } : { estado: 'sin-evidencia', nombre: regla.nombre };
+            let res;
+            if(!regla) res = { estado: 'manual' };
+            else{
+              let ev = null;
+              if(regla.tipo === 'poder') ev = detectarPoderEnCorreos(correos, o.proceso, procesosDeCorreo);
+              else ev = detectarEnActuaciones(regla, actuaciones) || detectarEnHistorico(regla, historico);
+              res = ev ? { estado: 'pasada', evidencia: ev, nombre: regla.nombre } : { estado: 'sin-evidencia', nombre: regla.nombre };
+            }
+            resultado[x.clave] = res; guardar[x.clave] = { etapa: x.etapa, res };
           });
+          nuevoCache[String(o.proceso.id)] = { ult: ultLeida || '', hh: huellaDe(o), etapas: guardar };
           hechos++; setProgreso({ hecho: hechos, total: objetivos.length });
         }
       }));
       pendientes.filter(x => !x.proceso).forEach(x => { resultado[x.clave] = { estado: 'sin-proceso' }; });
       setResultados(resultado);
+      setEstadisticas({ consultados: Math.min(indice, aConsultar.length), reutilizados: reutilizar.size });
+      if(liveMode && url && !cancelar.current){
+        const c = { generado: new Date().toISOString(), procesos: nuevoCache };
+        setCache(c);
+        guardarArchivoCobros(config, 'revision-etapas.json', c).catch(e => console.warn('No se pudo guardar la revisión de etapas:', e));
+      }
       const n = Object.values(resultado).filter(r => r.estado === 'pasada').length;
-      setFiltro(n ? 'pasadas' : 'todas');
-      notify?.(`Revisión lista: ${n} etapas ya pasaron y no tienen factura ni orden de compra.`, n ? 'info' : 'success');
+      if(!auto) setFiltro(n ? 'pasadas' : 'todas');
+      notify?.((auto ? 'Etapas por cobrar revisadas automáticamente' : 'Revisión lista') + ': ' + n + ' etapas ya pasaron y no tienen factura ni orden de compra' + (reutilizar.size ? ' (' + reutilizar.size + ' procesos sin cambios, no se consultaron de nuevo).' : '.'), n ? 'info' : 'success');
     }catch(err){ console.error(err); setError(mensajeError(err)); }
     finally{ setFase(''); }
   }
 
+  // Al abrir: se carga lo recordado y los parámetros compartidos; se muestra al instante y se revisa sola si hace falta.
+  useEffect(() => {
+    if(!liveMode){ setCache(null); return undefined; }
+    let vivo = true;
+    Promise.all([leerArchivoCobros(config, 'revision-etapas.json').catch(() => null), leerArchivoCobros(config, 'parametros.json').catch(() => null)])
+      .then(([c, p]) => { if(!vivo) return; setCache(c && c.procesos ? c : null); setParametros(p && typeof p === 'object' ? p : {}); });
+    return () => { vivo = false; };
+  }, [liveMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if(cache === undefined || autoHecha.current || !pendientes.length) return;
+    autoHecha.current = true;
+    if(cache) setResultados(desdeCache(cache));
+    const viejo = !cache || (Date.now() - new Date(cache.generado).getTime()) > 24 * 3600 * 1000;
+    const faltan = !!cache && pendientes.some(x => x.proceso && reglaDeEtapa(x.etapa) && !(cache.procesos[String(x.proceso.id)] && cache.procesos[String(x.proceso.id)].etapas[x.clave]));
+    if(liveMode && url && (viejo || faltan)) revisar({ auto: true });
+  }, [cache, pendientes.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   function generar(x, tipo){
-    const sm = Number(String(smmlv).replace(/\D/g, '')) || 0;
+    const sm = smmlvEfectivo;
     const datos = borradorDeCobro(x, { smmlv: sm, clientes, etiquetaEtapa, fmtMonto });
     if(tipo === 'orden') onAbrirBorradorOrdenCompra?.(datos); else onAbrirBorradorFactura?.(datos);
     notify?.('Se abrió el borrador de ' + (tipo === 'orden' ? 'la orden de compra' : 'la factura') + ' de la etapa «' + etiquetaEtapa(x.etapa) + '». Revíselo y presione «Guardar cambios»: hasta ahí no se crea nada.' + (sm ? '' : ' Falta el valor: escriba el salario mínimo arriba para que lo calcule, o digítelo en el borrador.'), 'info');
   }
   function guardarSmmlv(v){ setSmmlv(v); try{ localStorage.setItem(CLAVE_SMMLV, v); }catch(e){} }
+  // Salario mínimo del año: lo guardado para todo el equipo (parametros.json) o, si nadie lo ha guardado, el predeterminado del año. Al salir del campo se guarda para todos.
+  const anioActual = new Date().getFullYear();
+  const smmlvBase = smmlvDelAnio(parametros, anioActual);
+  const smmlvEfectivo = Number(String(smmlv).replace(/\D/g, '')) || smmlvBase.valor || 0;
+  async function persistirSmmlv(){
+    const n = Number(String(smmlv).replace(/\D/g, '')) || 0;
+    if(!n || n === smmlvBase.valor && smmlvBase.origen === 'guardado') return;
+    const nuevo = { ...parametros, smmlv: { ...(parametros.smmlv || {}), [anioActual]: n } };
+    setParametros(nuevo);
+    if(liveMode){
+      try{ await guardarArchivoCobros(config, 'parametros.json', nuevo); notify?.('Salario mínimo de ' + anioActual + ' guardado para todo el equipo: $' + fmtMonto(n) + '.', 'success'); }
+      catch(e){ notify?.('No se pudo guardar el salario mínimo para el equipo: ' + mensajeError(e), 'error'); }
+    }
+  }
 
   const filas = pendientes.filter(x => {
     const r = resultados ? resultados[x.clave] : null;
@@ -107,16 +191,42 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       </p>
       {deMensuales > 0 && <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>No se incluyen los procesos del contrato <strong>{CONTRATOS_MENSUALES.join(', ')}</strong> ({deMensuales} etapas): ese contrato se cobra <strong>mensualmente</strong> y sus etapas ya van incluidas en la mensualidad.</p>}
       <div className="rama-fechas" style={{ marginBottom: 10 }}>
-        <button type="button" className="btn-primary rama-btn" onClick={revisar} disabled={!!fase || !pendientes.length}>
+        <button type="button" className="btn-primary rama-btn" onClick={() => revisar({})} disabled={!!fase || !pendientes.length}>
           {fase === 'correos' ? 'Leyendo los correos del poder…' : fase === 'rama' ? `Revisando los procesos… ${progreso.hecho} de ${progreso.total}` : 'Revisar etapas'}
         </button>
         {fase === 'rama' && <button type="button" className="btn-secondary rama-btn" onClick={() => { cancelar.current = true; }}>Cancelar y ver lo que lleva</button>}
+        {!fase && cache && <button type="button" className="btn-secondary rama-btn" onClick={() => revisar({ forzar: true })} disabled={!pendientes.length} title="Vuelve a consultar la Rama de todos los procesos, aunque no hayan cambiado">Revisar todo de nuevo</button>}
         <span className="save-hint">{pendientes.length} etapas sin factura ni orden de compra en {new Set(conProceso.map(x => x.proceso.id)).size} procesos{pendientes.length > conProceso.length ? ` · ${pendientes.length - conProceso.length} sin proceso con ese contrato` : ''}</span>
-        {admin && <label style={{ marginLeft: 'auto' }}>Salario mínimo ($) <input type="text" inputMode="numeric" value={smmlv} onChange={e => guardarSmmlv(e.target.value)} placeholder="para calcular el valor" style={{ width: 150 }} /></label>}
+        {admin && <label style={{ marginLeft: 'auto' }} title="Se guarda para todo el equipo; cambia cada año">Salario mínimo {anioActual} ($) <input type="text" inputMode="numeric" value={smmlv !== '' ? smmlv : (smmlvBase.valor ? String(smmlvBase.valor) : '')} onChange={e => guardarSmmlv(e.target.value)} onBlur={persistirSmmlv} placeholder="para calcular el valor" style={{ width: 150 }} />{smmlv === '' && smmlvBase.origen === 'predeterminado' && <small className="rama-res-suave"> valor de referencia</small>}</label>}
       </div>
       {fase === 'rama' && progreso.total > 0 && <div className="cob-barra" role="progressbar" aria-valuemin={0} aria-valuemax={progreso.total} aria-valuenow={progreso.hecho}><span style={{ width: Math.round(progreso.hecho / progreso.total * 100) + '%' }} /></div>}
       {error && <div className="rama-error" role="alert" style={{ marginTop: 10 }}><strong>Atención.</strong> {error}</div>}
       {!pendientes.length && <div className="empty-state" style={{ marginTop: 12 }}>Todas las etapas de las formas de pago ya tienen factura u orden de compra.</div>}
+      {(cache || estadisticas) && !fase && (
+        <p className="rama-res-suave" style={{ margin: '4px 0 8px' }}>
+          {cache ? <>Última revisión: <strong>{new Date(cache.generado).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}</strong>. </> : null}
+          {estadisticas ? <>En esta revisión se consultó la Rama de {estadisticas.consultados} {estadisticas.consultados === 1 ? 'proceso' : 'procesos'} y {estadisticas.reutilizados} {estadisticas.reutilizados === 1 ? 'no había cambiado' : 'no habían cambiado'}. </> : null}
+          Se revisa sola cuando tiene más de 24 horas.
+        </p>
+      )}
+      {resultados && (() => {
+        const dias = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
+        const pasadas = pendientes.filter(x => (resultados[x.clave] || {}).estado === 'pasada');
+        // Salarios mínimos pendientes (cantidades, NO pesos): los procesos largos se cobran en años distintos, así que convertir a pesos con el salario de hoy sería engañoso. Un número mayor de 500 es un dato mal escrito
+        // (pesos en vez de salarios) y no se suma.
+        const salarios = lista => lista.reduce((s, x) => s + (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0), 0);
+        const fmtSal = n => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+        const antig = pasadas.map(x => dias(((resultados[x.clave] || {}).evidencia || {}).fecha)).filter(d => d != null).sort((a, b) => b - a)[0];
+        const sospechosas = pendientes.filter(x => x.salarios > 500).length;
+        return (
+          <div className="cob-tarjetas" aria-label="Resumen de las etapas por cobrar">
+            <div className="cob-tarjeta"><strong>{fmtSal(salarios(pasadas))}</strong><span>salarios mínimos de etapas que ya pasaron y no están cobradas</span><em>{pasadas.length} {pasadas.length === 1 ? 'etapa' : 'etapas'}</em></div>
+            <div className="cob-tarjeta"><strong>{fmtSal(salarios(pendientes))}</strong><span>salarios mínimos en total sin factura ni orden de compra</span><em>{pendientes.length} {pendientes.length === 1 ? 'etapa' : 'etapas'}</em></div>
+            <div className={'cob-tarjeta' + (antig > 90 ? ' cob-tarjeta--rojo' : antig > 30 ? ' cob-tarjeta--amarillo' : '')}><strong>{antig == null ? '—' : antig + ' d'}</strong><span>la etapa por cobrar más antigua (desde que pasó)</span></div>
+            {sospechosas > 0 && <p className="rama-res-suave" style={{ margin: 0 }}>{sospechosas} {sospechosas === 1 ? 'etapa tiene' : 'etapas tienen'} un valor de más de 500 «salarios» (parece pesos): no se sumó.</p>}
+          </div>
+        );
+      })()}
       {resultados && (
         <>
           <div className="rama-chips" role="group" aria-label="Filtrar las etapas" style={{ margin: '12px 0 8px' }}>

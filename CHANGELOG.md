@@ -2,6 +2,19 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (282)
+- **CORRECCIÓN IMPORTANTE: Administración → Etapas por cobrar se caía con «Algo salió mal»** (`pendientes is not defined`). La vista de Administración usaba la lista de pendientes sin recibirla. Venía así desde que se publicó esa pestaña; ya se le pasa y abre bien. (En Informes → Etapas por cobrar no pasaba.)
+- **Etapas por cobrar: revisión automática y recordada, salario mínimo por año y resumen en pesos:**
+  - **Revisión recordada:** lo último que se revisó queda guardado en SharePoint para todo el equipo (`ADMINISTRACION/Cobros/revision-etapas.json`). Al abrir la pestaña se ve **al instante** y, si tiene más de 24 horas o hay etapas nuevas, **se revisa sola**. Solo se vuelve a leer a fondo la Rama de los procesos con **actuaciones nuevas o con otro Histórico**: primero se pide por lotes la fecha de la última actuación de cada proceso y se reutiliza lo de los que no cambiaron. Las etapas de «Entrega de poder» sin evidencia se miran siempre (el correo puede haber llegado). Nuevo botón **«Revisar todo de nuevo»** para forzar, y una línea con la hora de la última revisión y cuántos procesos no hizo falta consultar.
+  - **Salario mínimo por año compartido:** se guarda para todo el equipo (`parametros.json`) al salir del campo; si nadie lo ha guardado, usa el valor de referencia del año (2026: $1.750.905) y lo dice. Antes cada persona lo escribía en su navegador.
+  - **Tarjetas de resumen en SALARIOS MÍNIMOS, no en pesos** (aclaración del usuario: los procesos largos se cobran en años distintos, p. ej. uno de SOS de 2008 por 10 salarios cobrados 4 en 2008, 2 en 2012 y 6 en 2026, así que convertir con el salario de hoy sería engañoso): **cuántos salarios mínimos** quedan por cobrar en las etapas que ya pasaron y en total (con el número de etapas), y los **días de la etapa por cobrar más antigua** (amarillo desde 30 días, rojo desde 90). Un valor de más de 500 «salarios» (parece pesos) no se suma y se avisa. El salario mínimo del año solo se usa para armar el borrador de la orden de compra o de la factura.
+
+## 2026-12-01 (281)
+- **Etapas por cobrar: pasan de 10 a 17 las etapas que se detectan solas** — encontradas en la revisión a fondo de la pestaña. De las 27 etapas de la lista de etapas del contrato, solo 10 tenían regla:
+  - **3 por nombre** (la regla esperaba otro texto y nunca las reconocía): «Entrega Poder» (se detecta por el correo del poder), «Pro Frente a las exepciones» y «Acta de audiencia». Ahora se reconocen con los nombres tal como están en las formas de pago, y también con los nombres largos; no hace falta cambiar nada en SharePoint.
+  - **4 sin regla que ahora la tienen:** «Aud artículo 72» y «Aud Artículo 77 del CPL y SS» (la audiencia realizada; ignora el auto que solo fija la fecha), «Radicacion Conciliacion» (la solicitud de conciliación) y «Recurso de Reposicion».
+  - Quedan **10 manuales por naturaleza** (dependen de resultados o no son una actuación): los «%» (antes de sentencia, por conciliación, por sentencia, por recurso), Cuota Litis, Honorarios, Asesoría(s), Administración del proceso y Tutelas.
+
 ## 2026-12-01 (280)
 - **Redes sociales: gráficas de tendencia** (pestaña Resumen, debajo de las tarjetas):
   - **Vistas por pieza en el mes:** barras horizontales de las 10 piezas más vistas, con el número escrito y **lo que aportó cada red** en colores (YouTube, TikTok, Instagram…).

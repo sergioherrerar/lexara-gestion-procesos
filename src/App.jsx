@@ -275,6 +275,7 @@ export default function App(){
         )}
         {app.view === 'administracion' && canAccessView(app.modulosPermitidos, 'administracion') && (
           <AdministracionView
+            pendientes={app.pendientes}
             listas={app.lists}
             onCrearProcesoDesdePropuesta={app.newProceso}
             formasPago={app.formasPago}

@@ -3553,6 +3553,22 @@ export async function guardarArchivoRedes(config, nombre, objeto){
 }
 export const leerRedesVivo = config => leerArchivoRedes(config, 'redes-vivo.json');
 export const guardarRedesVivo = (config, vivo) => guardarArchivoRedes(config, 'redes-vivo.json', vivo);
+// Archivos sueltos de «Etapas por cobrar» en ADMINISTRACION/Cobros (2026-12-01): la última revisión (revision-etapas.json) y los parámetros compartidos (parametros.json: salario mínimo por año).
+export async function leerArchivoCobros(config, nombre){
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    const token = await getGraphToken();
+    const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_COBROS).replace(/%2F/g, '/') + '/' + encodeURIComponent(nombre) + ':/content', { headers: { Authorization: 'Bearer ' + token } });
+    if(res.status === 404) return null;
+    if(!res.ok) throw new Error('Graph ' + res.status + ' al leer «' + nombre + '»');
+    return await res.json();
+  }catch(err){ if(/^Graph 404/.test(err.message || '')) return null; throw err; }
+}
+export async function guardarArchivoCobros(config, nombre, objeto){
+  const { driveId, id } = await carpetaCobros(config, true);
+  const res = await subirContenido(driveId, id, nombre, JSON.stringify(objeto), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
+}
 export const claveValidacionCobro = claveCobro;
 const MAX_ANEXO = 3 * 1024 * 1024;   // Graph acepta adjuntos de hasta ~3 MB en una sola petición; lo más grande va como enlace
 async function anexoDeArchivo(a){
