@@ -2631,3 +2631,43 @@
   .balanza-ultima{margin:0; padding:8px 14px; font-size:12.5px; background:#e8f5ef; border-top:1px solid #d3e8dd; color:#0b5a43;}
   .balanza-ultima.error{background:#fdecec; color:#a3281c; border-top-color:#f1c9c4;}
   .balanza-todos{display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:12.5px; cursor:pointer; border-top:1px solid var(--gris-linea);}
+
+  /* Redes sociales: marcas de frescura por fuente y pestañas internas (2026-12-01) */
+  .redes-frescura{display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; flex:1; min-width:0;}
+  .redes-chip{display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; border:1px solid var(--gris-linea); background:#fff; white-space:nowrap;}
+  .redes-chip i{width:9px; height:9px; border-radius:50%; background:#aaa; flex-shrink:0;}
+  .redes-chip--verde{background:#e8f5ef; border-color:#b7dcc9;} .redes-chip--verde i{background:#1f9d6b;}
+  .redes-chip--amarillo{background:#fff4e0; border-color:#f0cf8a;} .redes-chip--amarillo i{background:#ef9a00;}
+  .redes-chip--rojo{background:#fdecec; border-color:#f1c9c4;} .redes-chip--rojo i{background:#c62828;}
+  .redes-pestanas{display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; position:sticky; top:0; z-index:5; background:var(--fondo, #fff); padding:6px 0; border-bottom:1px solid var(--gris-linea);}
+  .redes-pestana{padding:8px 16px; border-radius:999px; border:1px solid var(--gris-linea); background:#fff; cursor:pointer; font-size:13.5px; font-weight:600; color:var(--texto);}
+  .redes-pestana.activa{background:var(--verde-oscuro); border-color:var(--verde-oscuro); color:#fff;}
+  .redes-pestana:hover:not(.activa){background:var(--gris-claro);}
+
+  /* Comparativo Bustral frente a lo publicado (2026-12-01) */
+  .redes-comp-resumen{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px;}
+  .redes-comp-resumen .redes-chip{cursor:pointer; font-family:inherit;}
+  .redes-comp-resumen .redes-chip:disabled{opacity:.45; cursor:default;}
+  .redes-comp-act{box-shadow:0 0 0 2px var(--verde-oscuro);}
+  .redes-comp-lista{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px;}
+  .redes-comp-item button{display:flex; gap:12px; align-items:flex-start; width:100%; text-align:left; font-family:inherit; font-size:13px; padding:8px 12px; border-radius:8px; border:1px solid var(--gris-linea); border-left:5px solid #bbb; background:#fff; cursor:pointer;}
+  .redes-comp-item button:hover{background:var(--gris-claro);}
+  .redes-comp-item--alta button{border-left-color:#c62828; background:#fdf4f3;}
+  .redes-comp-item--media button{border-left-color:#ef9a00; background:#fffaf0;}
+  .redes-comp-item--info button{border-left-color:#8aa0a8;}
+  .redes-comp-fecha{flex:0 0 52px; font-weight:700; color:var(--verde-oscuro);}
+  .redes-comp-cuerpo{flex:1; min-width:0; line-height:1.4;}
+
+  /* Redes: foto semanal de seguidores y vincular publicación (2026-12-01) */
+  .redes-linea{color:var(--verde-oscuro); display:block;}
+  .redes-sube{color:#1f7a4f; font-weight:700;} .redes-baja{color:#a3281c; font-weight:700;}
+  .redes-foto-form{display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-top:12px; padding:12px; border:1px dashed var(--gris-linea); border-radius:10px; background:#fafaf8;}
+  .redes-foto-form label{display:flex; flex-direction:column; gap:3px; font-size:12px; font-weight:600; color:var(--texto-suave);}
+  .redes-foto-form input{width:110px; padding:6px 8px; border:1px solid var(--gris-linea); border-radius:6px; font-size:13.5px;}
+  .redes-foto-form input[type=date]{width:150px;}
+  .redes-vincular-btn{display:block; margin:0 0 4px; padding:4px 10px; font-size:12px; font-family:inherit; border-radius:999px; border:1px solid var(--verde-oscuro); background:#fff; color:var(--verde-oscuro); cursor:pointer;}
+  .redes-vincular-btn:hover{background:var(--gris-claro);}
+  .redes-cand-lista{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px;}
+  .redes-cand-lista li{display:flex; gap:12px; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid var(--gris-linea); border-radius:10px;}
+  .redes-cand-lista li > div{min-width:0; display:flex; flex-direction:column; gap:3px;}
+  .redes-vinculado{margin:0 0 10px; padding:8px 12px; background:#e8f5ef; border:1px solid #b7dcc9; border-radius:8px; font-size:13px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;}

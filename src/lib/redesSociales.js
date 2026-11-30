@@ -59,7 +59,7 @@ export function claveEnlace(u){
   return s;
 }
 // La pieza realmente publicada de una pieza programada: por su enlace exacto («piezaUrl», lo seguro cuando hay varias piezas el mismo día) y, si no lo tiene, por la fecha en que salió («publicadaComo»).
-function piezaPublicadaDe(datos, g){
+export function piezaPublicadaDe(datos, g){
   if(g.piezaUrl){
     const k = claveEnlace(g.piezaUrl);
     const p = datos.publicadas.find(x => Object.values(x.urls || {}).some(u => claveEnlace(u) === k));
@@ -257,4 +257,76 @@ export function estadisticasPorPublicacion(datos){
     const comentarios = reac.filter(([, r]) => r.comentarios != null).map(([red, r]) => [red, r.comentarios]);
     return { p, titulo: p.titulo, fecha: p.fecha, redes: p.redes || [], vistas, totalVistas: suma(vistas), meGusta, totalMeGusta: suma(meGusta), comentarios, totalComentarios: suma(comentarios) };
   });
+}
+
+// Comparativo «lo que dice Bustral» frente a «lo que realmente se publicó» (2026-12-01): las diferencias del mes que merecen atención, de la más grave a la más leve.
+// → { items: [{ clave, nivel: 'alta' | 'media' | 'info', fecha, titulo, texto, fila }], resumen: { alta, media, info }, total }
+export function comparativoMes(vista, hoyISO){
+  const hoy = hoyISO || (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const corto = s => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > 140 ? t.slice(0, 138) + '…' : t; };
+  const items = [];
+  const poner = (clave, nivel, fila, texto) => items.push({ clave, nivel, fecha: fila.fecha, titulo: fila.titulo, texto, fila });
+  (vista.filas || []).forEach(f => {
+    if(f.tipo === 'publicada'){
+      poner('sin_programar', 'info', f, 'Se publicó el ' + fechaCorta(f.fecha) + ' pero no está en el calendario de Bustral.');
+      return;
+    }
+    const g = f.g;
+    if(f.salioEn && g.estado === 'video_objetado'){
+      poner('objetada_publicada', 'alta', f, 'Bustral la tiene como «Video objetado», pero ya se publicó el ' + fechaCorta(f.salioEn) + '.' + (g.objecion ? ' Objeción: ' + corto(g.objecion) : ''));
+    }
+    if(!f.salioEn && f.diasVencida){
+      poner(g.estado === 'video_objetado' ? 'vencida_objetada' : 'vencida', 'alta', f, 'Sin publicar: venció el ' + fechaCorta(f.fecha) + ' (hace ' + f.diasVencida + (f.diasVencida === 1 ? ' día' : ' días') + ').' + (g.estado === 'video_objetado' ? ' Está detenida por una objeción de video.' : ''));
+    }
+    if(f.salioEn){
+      const d = diasEntre(f.fecha, f.salioEn);
+      if(d > 0) poner('retraso', 'media', f, 'Se publicó con ' + d + (d === 1 ? ' día' : ' días') + ' de retraso (programada ' + fechaCorta(f.fecha) + ', salió ' + fechaCorta(f.salioEn) + ').');
+      if(d < 0) poner('antes', 'info', f, 'Se publicó ' + (-d) + (d === -1 ? ' día' : ' días') + ' antes de lo programado (programada ' + fechaCorta(f.fecha) + ', salió ' + fechaCorta(f.salioEn) + ').');
+    }
+    if(!f.salioEn && g.estado === 'guion_aprobado' && !f.diasVencida){
+      const dias = diasEntre(hoy, g.fecha);
+      if(dias >= 0 && dias <= 5) poner('cerca_sin_video', 'media', f, (dias === 0 ? 'Es para hoy' : 'Faltan ' + dias + (dias === 1 ? ' día' : ' días')) + ' y solo tiene el guion aprobado, sin video.');
+    }
+    if(!f.salioEn && g.estado === 'por_aprobar'){
+      poner('por_aprobar', 'alta', f, 'Guion por aprobar en Bustral (para el ' + fechaCorta(g.fecha) + ').' + (g.aprobarAntes ? ' Si no se decide antes del ' + fechaCorta(g.aprobarAntes) + ', Bustral lo aprueba solo.' : ' Si no se decide en 2 días, Bustral lo aprueba solo.') + (g.sinGuion ? ' Todavía no tiene guion ni copy: hay que pedirle a la community que lo complete antes de aprobarla.' : ''));
+    }
+    if(!f.salioEn && g.estado === 'video_objetado' && !f.diasVencida){
+      const dias = diasEntre(hoy, g.fecha);
+      if(dias >= 0 && dias <= 3) poner('cerca_objetada', 'alta', f, (dias === 0 ? 'Es para hoy' : 'Faltan ' + dias + (dias === 1 ? ' día' : ' días')) + ' y Bustral la tiene como «Video objetado»: hay que corregirla o decidir si sale así.');
+    }
+    if(g.fechaActual && g.fechaActual !== g.fecha) poner('movida', 'info', f, 'Bustral la movió: programada ' + fechaCorta(g.fecha) + ', hoy la tiene el ' + fechaCorta(g.fechaActual) + '.');
+  });
+  const orden = { alta: 0, media: 1, info: 2 };
+  items.sort((a, b) => orden[a.nivel] - orden[b.nivel] || String(a.fecha).localeCompare(String(b.fecha)));
+  const resumen = { alta: 0, media: 0, info: 0 };
+  items.forEach(i => { resumen[i.nivel]++; });
+  return { items, resumen, total: items.length };
+}
+
+// Filas para la campana (2026-12-01): lo del informe de redes que pide acción — piezas vencidas sin publicar, objetadas que están por salir, guion sin video cerca de su fecha y datos de Bustral viejos.
+// Mismas filas que usa la campana para los pendientes: { clave, tipo: 'redes', fecha, texto, responsable, vencido, color, etiqueta }. Se calculan con la última lectura guardada (la fecha va en el texto).
+export function filasDeRedes(datos, hoyISO){
+  if(!datos || !Array.isArray(datos.programadas)) return [];
+  const hoy = hoyISO || (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const meses = new Set([mesDe(hoy)]);
+  const sig = new Date(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)), 1);   // mes siguiente
+  meses.add(`${sig.getFullYear()}-${String(sig.getMonth() + 1).padStart(2, '0')}`);
+  const lectura = datos.bustralPanel?.calendarioLeido || datos.leido;
+  const filas = [];
+  const ver = new Set(['vencida', 'vencida_objetada', 'cerca_objetada', 'cerca_sin_video', 'por_aprobar']);
+  [...meses].forEach(m => {
+    const v = calcularVistaMes(datos, m);
+    comparativoMes(v, hoy).items.filter(i => ver.has(i.clave)).forEach(i => {
+      const vencida = i.clave === 'vencida' || i.clave === 'vencida_objetada';
+      filas.push({
+        clave: 'redes|' + i.clave + '|' + i.fecha + '|' + i.titulo, tipo: 'redes', fecha: i.fecha, hora: '', radicado: '', cliente: '', responsable: 'Soporte', vencido: vencida,
+        texto: i.titulo + ' — ' + i.texto + ' (según la lectura de Bustral del ' + fechaCorta(lectura) + ')',
+        color: i.nivel === 'alta' ? 'rojo' : 'naranja',
+        etiqueta: i.clave === 'vencida' || i.clave === 'vencida_objetada' ? 'Vencida sin publicar' : i.clave === 'cerca_objetada' ? 'Objetada y por salir' : i.clave === 'por_aprobar' ? 'Por aprobar' : 'Sin video',
+      });
+    });
+  });
+  const edad = lectura ? diasEntre(lectura, hoy) : null;
+  if(edad != null && edad > 8) filas.push({ clave: 'redes|datos-viejos|' + lectura, tipo: 'redes', fecha: hoy, hora: '', radicado: '', cliente: '', responsable: 'Soporte', vencido: false, texto: 'El calendario de Bustral se leyó hace ' + edad + ' días (Bustral entrega su reporte cada semana): hay que actualizar el informe de redes.', color: 'naranja', etiqueta: 'Datos viejos' });
+  return filas.sort((a, b) => (a.color === b.color ? String(a.fecha).localeCompare(String(b.fecha)) : a.color === 'rojo' ? -1 : 1));
 }

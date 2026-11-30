@@ -2,6 +2,34 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (275)
+- **Redes sociales: foto semanal de seguidores con tendencia, y vincular piezas con un clic:**
+  - **Foto semanal de seguidores** (pestaña Redes): una vez por semana se anota cuántos seguidores tiene cada red (los campos vienen con el último conteo; menos de un minuto). Se guarda **para todo el equipo** en la lista de SharePoint **«Seguidores Redes»** (sitio Nuevos Procesos MD; una fila por fecha con Fecha, Facebook, Instagram, TikTok, YouTube, LinkedIn, Spotify, Nota y RegistradoPor — quién la anotó). El conteo del 12-nov que ya estaba en el informe se conserva y se mezcla con las fotos de la lista y muestra, por red, los seguidores de hoy, el **cambio y el porcentaje** frente a la foto anterior y una **línea de tendencia**. Con fotos de hace un mes, el informe calcula solo los «seguidores nuevos del mes». Hay una marca de frescura «Foto de seguidores» (verde hasta 8 días).
+  - **Vincular publicación** (pestaña Calendario): en una pieza de Bustral sin publicar (vencida o a 7 días o menos) el botón **«Vincular publicación»** sugiere las publicaciones de las redes que podrían ser esa pieza (de 7 días antes a 30 después, sin las que ya son de otra pieza, ordenadas por palabras del título en común y cercanía de fecha). Con un clic se vincula: la pieza pasa a contarse como publicada y deja de salir como vencida en el cumplimiento, el comparativo y la campana. El vínculo se guarda para todo el equipo (`ADMINISTRACION/Redes/vinculos.json`) y se puede cambiar o quitar. Bustral y las redes nombran distinto la misma pieza, por eso a veces no se enlazan solas.
+
+## 2026-12-01 (274)
+- **Redes sociales: datos de diciembre al día con Bustral (captura del usuario del 30-nov) y aviso de «Por aprobar»:**
+  - **3 guiones por aprobar** que no estaban: «Feliz noche de velitas» (7-dic) y dos historias promocionales de Café laboral (12 y 26-dic). Bustral los aprueba solo si no se deciden en 2 días (en la captura: «Quedan 1 día y 23 h»).
+  - **Verificado con capturas del usuario:** Salario mínimo 2027 pasó al **16-dic** y Prima de servicios al **18-dic** (confirmadas); el carrusel nuevo del 8-dic es **«Guía rápida de fin de año para empleadores»**. **Corrección:** la pieza del 14-dic es **«Corto Café laboral: Obligaciones laborales de las empresas en Diciembre»** (historia), no «Corto podcast 2 diciembre», que ya no aparece con ese nombre en Bustral. Todo queda anotado en `ajustesManuales`.
+  - **«Feliz noche de velitas»** (por aprobar): Bustral avisa que todavía no tiene guion ni copy; el aviso de la campana lo dice.
+  - **Campana y comparativo:** nuevo aviso **«Por aprobar»** (para Soporte y Administrador/Jefe) con la fecha límite aproximada antes de que Bustral lo apruebe solo. Antes la campana solo les avisaba a Soporte, y a los Administrador/Jefe solo en «Todo el equipo»; ahora los avisos de redes les llegan siempre.
+
+## 2026-12-01 (273)
+- **Campana: avisos de redes sociales** — lo del informe de redes que pide acción aparece ahora en la campana, con el tipo **«Redes»**: **piezas vencidas sin publicar** (con los días y si están detenidas por una objeción de video), **piezas objetadas que están por salir** (hoy a 3 días), **guion aprobado sin video** cerca de su fecha (hoy a 5 días) y **datos de Bustral viejos** (más de 8 días desde la lectura del calendario; Bustral entrega su reporte cada semana). Cada aviso dice «según la lectura de Bustral del [fecha]». Los ve **Soporte** siempre y el **Administrador/Jefe** cuando mira «Todo el equipo»; las demás personas no ven nada de redes ni hacen ninguna lectura. Desaparecen solos cuando la pieza sale o se actualizan los datos.
+  - El comparativo del informe suma el caso «objetada y por salir» (hoy a 3 días).
+
+## 2026-12-01 (272)
+- **Redes sociales: comparativo «Bustral frente a lo publicado»** (pestaña Calendario) — lo que antes se armaba a mano en el chat ahora se calcula solo con los datos del calendario, para el mes elegido. Cada diferencia sale con su pieza, ordenada de la más grave a la más leve, con filtro por gravedad y clic para abrir la pieza:
+  - **Para atender:** objetadas en Bustral que igual se publicaron (con la objeción), y piezas vencidas sin publicar (con los días y si están detenidas por una objeción de video).
+  - **Para revisar:** publicadas con retraso y piezas que se acercan (hoy a 5 días) y solo tienen el guion aprobado, sin video.
+  - **Informativo:** publicadas antes de lo programado, piezas que Bustral movió de fecha y publicaciones que no estaban en el calendario.
+  - Con los datos reales de noviembre da 13 diferencias (5 para atender, 3 para revisar, 5 informativas), las mismas que se habían encontrado a mano.
+
+## 2026-12-01 (271)
+- **Redes sociales: marcas de frescura por fuente y pestañas internas** — primera parte del mejoramiento (visual y de tiempo):
+  - **Marcas de «actualizado hace N días»** por fuente (calendario de Bustral, seguidores y métricas, publicaciones de las redes, lectura en vivo), en verde, amarillo o rojo, en lugar del párrafo naranja. Bustral entrega su reporte una vez por semana, así que para Bustral «al día» es 7 días o menos; lo público en vivo debería tener menos de 12 horas.
+  - **Pestañas internas:** Resumen, Calendario, Redes y Publicaciones, con la barra fija arriba. Ya no es una sola pantalla larguísima: se ve una parte a la vez.
+
 ## 2026-12-01 (270)
 - **«Monitorio» en Tipo de proceso cuando el Tipo de acción es Laboral** — pedido del usuario. La lista de Laboral trae ahora **Ordinario laboral**, **Ejecutivo laboral** y **Monitorio** (además de las que ya tenía). Solo aplica a Laboral. Si en la lista «tipos de Accion» de SharePoint ya existe con el mismo nombre, no se repite.
 - **Redes sociales: lectura en vivo automática y compartida (primer paso).** Al abrir el informe se muestra lo último que se guardó en SharePoint (`ADMINISTRACION/Redes/redes-vivo.json`) y, si tiene más de 6 horas, se vuelve a leer YouTube, Spotify e Instagram (con clave) y se guarda de nuevo para todo el equipo, sin pedir «actualiza redes» ni publicar nada en el código. El botón «Actualizar redes» también guarda la lectura.

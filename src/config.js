@@ -1148,6 +1148,26 @@ export const SHAREPOINT_LISTS_CONFIG = [
     ],
     mapping: { Anio:"Anio", Mes:"Mes", Indice:"Indice" },
   },
+  // Foto semanal de seguidores de las redes sociales (2026-12-01): una fila por fecha con el conteo de cada red. La lista «Seguidores Redes» se creó en el sitio principal con estos nombres exactos
+  // de columna; «Title» lleva la fecha como texto (la columna es obligatoria por defecto en SharePoint). Ver RedesSeguidoresFoto.jsx.
+  {
+    key: "seguidoresRedes",
+    listName: "Seguidores Redes",
+    label: "Seguidores de redes (foto semanal)",
+    semanticFields: [
+      {key:"Titulo", label:"Título", hint:["title","titulo","título"]},
+      {key:"Fecha", label:"Fecha", hint:["fecha"], required:true},
+      {key:"Facebook", label:"Facebook", hint:["facebook"]},
+      {key:"Instagram", label:"Instagram", hint:["instagram"]},
+      {key:"TikTok", label:"TikTok", hint:["tiktok"]},
+      {key:"YouTube", label:"YouTube", hint:["youtube"]},
+      {key:"LinkedIn", label:"LinkedIn", hint:["linkedin"]},
+      {key:"Spotify", label:"Spotify", hint:["spotify"]},
+      {key:"Nota", label:"Nota", hint:["nota"]},
+      {key:"RegistradoPor", label:"Registrado por", hint:["registradopor","registrado por"]},
+    ],
+    mapping: { Titulo:"Title", Fecha:"Fecha", Facebook:"Facebook", Instagram:"Instagram", TikTok:"TikTok", YouTube:"YouTube", LinkedIn:"LinkedIn", Spotify:"Spotify", Nota:"Nota", RegistradoPor:"RegistradoPor" },
+  },
   // Módulo "Audiencias Términos" (Informes > Procesos Judiciales) — agregado
   // 2026-09-12 a pedido explícito del usuario, con base en 2 listas reales
   // de SharePoint ("Audiencia" y "Terminos") que reemplazan el seguimiento

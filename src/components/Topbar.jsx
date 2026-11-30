@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import IconButton from './IconButton';
 import BalanzaRama from './BalanzaRama';
 import MiniCalendarioAudienciasTerminos from './MiniCalendarioAudienciasTerminos';
+import { useAlertasRedes } from '../hooks/useAlertasRedes';
 import miniVerdeOscuro from '../assets/Mini verde oscuro.png';
 import { pendientesDePersona } from '../lib/pendientesPersona';
 import { nombreAbogadoCanonico, cuentaDelPortal } from '../lib/graph';
@@ -70,7 +71,8 @@ const TIPOS_CAMPANA = {
   terminos:   { label: 'Término',   plural: 'Términos',   cls: 'badge-tipo-termino' },
   pendientes: { label: 'Pendiente', plural: 'Pendientes', cls: 'badge-tipo-pendiente' },
   tutelas:    { label: 'Tutela',    plural: 'Tutelas',    cls: 'badge-tipo-termino' },
-  fijos:      { label: 'Mensual',   plural: 'Mensuales',  cls: 'badge-tipo-pendiente' },   // pendientes fijos de cada mes de Soporte (ver pendientesFijosMes.js)
+  fijos:      { label: 'Mensual',   plural: 'Mensuales',  cls: 'badge-tipo-pendiente' },
+  redes:      { label: 'Redes',     plural: 'Redes',      cls: 'badge-tipo-audiencia' },   // avisos del informe de redes sociales (ver useAlertasRedes.js)   // pendientes fijos de cada mes de Soporte (ver pendientesFijosMes.js)
 };
 const CUENTA_SOPORTE = 'soporte@lexaraabogados.com';
 function fechaCorta(iso){ const [y, m, d] = String(iso || '').split('-'); return y && m && d ? `${d}/${m}/${y}` : 'Sin fecha'; }
@@ -91,12 +93,16 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   const esSoporte = esDemo || cuentaDelPortal() === CUENTA_SOPORTE;
   const fijos = usePendientesFijos(esSoporte && !esDemo);
   const filasBase = useMemo(() => pendientesDePersona({ nombre: (verEquipo && puedeVerEquipo) || (esDemo && !nombre) ? '' : (nombre || '~sin-persona-reconocida~'), audiencias, terminos, pendientes, procesos, tutelas }), [nombre, verEquipo, audiencias, terminos, pendientes, procesos, tutelas]);
+  // Avisos de redes sociales: los ven Soporte y el Administrador/Jefe (a ellos les toca aprobar los guiones en Bustral).
+  const verRedes = esSoporte || !!puedeVerEquipo;
+  const filasRedes = useAlertasRedes(verRedes);
   const filas = useMemo(() => {
-    if(!esSoporte) return filasBase;
+    const redes = verRedes ? filasRedes : [];
+    if(!esSoporte) return [...redes, ...filasBase];
     const d = new Date();
     const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return [...filasFijasDelMes({ hoy, enviados: fijos.enviados, hechas: fijos.hechas }), ...filasBase];
-  }, [esSoporte, filasBase, fijos.enviados, fijos.hechas]);
+    return [...redes, ...filasFijasDelMes({ hoy, enviados: fijos.enviados, hechas: fijos.hechas }), ...filasBase];
+  }, [esSoporte, verRedes, filasRedes, filasBase, fijos.enviados, fijos.hechas]);
   const urgentes = filas.filter(f => f.vencido || f.color === 'rojo').length;
   const conteo = tipo => filas.filter(f => f.tipo === tipo).length;
   // Resumen por colaborador (solo en «Todo el equipo»): quién tiene cuánto, y al hacer clic en una fila la lista se limita a esa persona.
@@ -109,7 +115,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
     const m = new Map();
     filas.forEach(f => {
       const k = claveResp(f.responsable);
-      if(!m.has(k)) m.set(k, { k, nombre: nombreAbogadoCanonico(String(f.responsable || '').trim()) || 'Sin asignar', audiencias: 0, terminos: 0, pendientes: 0, tutelas: 0, fijos: 0, total: 0, urgentes: 0 });
+      if(!m.has(k)) m.set(k, { k, nombre: nombreAbogadoCanonico(String(f.responsable || '').trim()) || 'Sin asignar', audiencias: 0, terminos: 0, pendientes: 0, tutelas: 0, fijos: 0, redes: 0, total: 0, urgentes: 0 });
       const g = m.get(k);
       g[f.tipo]++; g.total++;
       if(f.vencido || f.color === 'rojo') g.urgentes++;
@@ -171,6 +177,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
                     {g.pendientes > 0 && <span className="badge badge-tipo-pendiente">P {g.pendientes}</span>}
                     {g.tutelas > 0 && <span className="badge badge-tipo-termino">Tut {g.tutelas}</span>}
                     {g.fijos > 0 && <span className="badge badge-tipo-pendiente">M {g.fijos}</span>}
+                    {g.redes > 0 && <span className="badge badge-tipo-audiencia">R {g.redes}</span>}
                   </span>
                   <span className={"campana-equipo-total" + (g.urgentes ? " urgente" : "")}>{g.total}</span>
                 </button>

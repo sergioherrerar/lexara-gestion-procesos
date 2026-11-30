@@ -1,5 +1,9 @@
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
-import { leerRedesVivo, guardarRedesVivo } from '../lib/graph';
+import { leerRedesVivo, guardarRedesVivo, leerArchivoRedes, guardarArchivoRedes } from '../lib/graph';
+import { aplicarFotos, aplicarVinculos, claveVinculo, candidatosParaPieza } from '../lib/redesExtras';
+import RedesSeguidoresFoto from './RedesSeguidoresFoto';
+import RedesVincularModal from './RedesVincularModal';
+import RedesComparativo from './RedesComparativo';
 import { MESES, RED_NOMBRE, ESTADO, BUSTRAL_CALENDARIO, REDES_ORDEN, mesDe, fechaLarga, fechaCorta, totalVistas, nuevosDe, calcularVistaMes, mesesDisponibles, estadisticasPorPublicacion, titulosBustralPorEnlace, claveEnlace, piezasSinPublicarQueCoinciden, fusionarEnVivo } from '../lib/redesSociales';
 import { IconTextButton } from './IconButton';
 import ColumnHeaderMenu from './ColumnHeaderMenu';
@@ -48,13 +52,69 @@ function idYoutube(url){
   const m = String(url || '').match(/[?&]v=([\w-]{6,})/);
   return m ? m[1] : null;
 }
-export default function RedesSocialesInforme({ liveMode, notify, esAdministrador, urlConsulta, config }){
+export default function RedesSocialesInforme({ liveMode, notify, esAdministrador, urlConsulta, config, seguidoresRedes, onCrearSeguidoresRedes, onEditarSeguidoresRedes, miNombre }){
   const [datosBase, setDatosBase] = useState(null);   // lo guardado en el archivo; `datos` = eso + lo que «Actualizar redes» lee en vivo y enlaza con el calendario
   const [enVivo, setEnVivo] = useState(null);   // lo que hay publicado ahora en YouTube y Spotify (lectura abierta, sin Bustral)
   const fusion = useMemo(() => (datosBase ? fusionarEnVivo(datosBase, enVivo) : { datos: null, nuevas: [] }), [datosBase, enVivo]);
-  const datos = fusion.datos;
+  // Foto semanal de seguidores y vínculos manuales (2026-12-01): se guardan en SharePoint (ADMINISTRACION/Redes) para todo el equipo; en modo demo, solo en este navegador.
+  // Las fotos de seguidores viven en la lista de SharePoint «Seguidores Redes» (una fila por fecha); los vínculos, en un archivo de SharePoint.
+  const fotos = useMemo(() => (seguidoresRedes || []).map(r => {
+    const n = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+    return { fecha: String(r.Fecha || '').slice(0, 10), facebook: n(r.Facebook), instagram: n(r.Instagram), tiktok: n(r.TikTok), youtube: n(r.YouTube), linkedin: n(r.LinkedIn), spotify: n(r.Spotify) };
+  }).filter(x => x.fecha), [seguidoresRedes]);
+  const [vinculos, setVinculos] = useState({});
+  const [guardandoFoto, setGuardandoFoto] = useState(false);
+  const [vinculando, setVinculando] = useState(null);   // pieza programada para la que se abre «Vincular publicación»
+  const datos = useMemo(() => (fusion.datos ? aplicarFotos(aplicarVinculos(fusion.datos, vinculos), fotos) : fusion.datos), [fusion.datos, vinculos, fotos]);
+  const persistir = async (nombre, valor) => {
+    if(liveMode && config) await guardarArchivoRedes(config, nombre, valor);
+    else { try{ localStorage.setItem('lexara.redes.demo.' + nombre, JSON.stringify(valor)); }catch(e){ /* sin almacenamiento */ } }
+  };
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      let v = null;
+      try{
+        if(liveMode && config) v = await leerArchivoRedes(config, 'vinculos.json');
+        else v = JSON.parse(localStorage.getItem('lexara.redes.demo.vinculos.json') || 'null');
+      }catch(e){ console.warn('Vínculos de redes:', e); }
+      if(vivo && v && typeof v === 'object' && !Array.isArray(v)) setVinculos(v);
+    })();
+    return () => { vivo = false; };
+  }, []);
+  async function guardarFoto(foto){
+    setGuardandoFoto(true);
+    try{
+      const campos = { Titulo: foto.fecha, Fecha: foto.fecha, RegistradoPor: miNombre || '' };
+      const mapa = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', spotify: 'Spotify' };
+      Object.entries(mapa).forEach(([k, col]) => { if(foto[k] != null) campos[col] = foto[k]; });
+      const existente = (seguidoresRedes || []).find(r => String(r.Fecha || '').slice(0, 10) === foto.fecha);
+      if(existente) await onEditarSeguidoresRedes?.(existente.id, campos);
+      else await onCrearSeguidoresRedes?.(campos);
+      notify?.('Foto de seguidores del ' + fechaLarga(foto.fecha) + ' guardada' + (liveMode ? ' en la lista «Seguidores Redes».' : ' (modo demo: solo mientras esté abierta la página).'), 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo guardar la foto de seguidores: ' + (err?.message || err), 'error'); }
+    finally{ setGuardandoFoto(false); }
+  }
+  async function vincularPieza(g, c){
+    try{
+      const nuevos = { ...vinculos, [claveVinculo(g)]: { url: c.url, red: c.red, fecha: c.fecha, titulo: c.titulo, vistas: c.vistas ?? null, cuando: new Date().toISOString() } };
+      await persistir('vinculos.json', nuevos);
+      setVinculos(nuevos); setVinculando(null);
+      notify?.('Vinculada: «' + g.titulo + '» salió en ' + (RED_NOMBRE[c.red] || c.red) + ' el ' + fechaCorta(c.fecha) + '.', 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo guardar el vínculo: ' + (err?.message || err), 'error'); }
+  }
+  async function quitarVinculo(g){
+    try{
+      const nuevos = { ...vinculos }; delete nuevos[claveVinculo(g)];
+      await persistir('vinculos.json', nuevos);
+      setVinculos(nuevos); setVinculando(null);
+      notify?.('Vínculo quitado de «' + g.titulo + '».', 'info');
+    }catch(err){ console.error(err); notify?.('No se pudo quitar el vínculo: ' + (err?.message || err), 'error'); }
+  }
   const [error, setError] = useState('');
   const [mes, setMes] = useState('');
+  // Pestañas internas (2026-12-01): la hoja era una sola pantalla de unos 9.500 px; ahora se ve una parte a la vez.
+  const [pestana, setPestana] = useState('resumen');
   const [abierta, setAbierta] = useState(null);
   const [desplegadas, setDesplegadas] = useState(() => new Set());   // publicaciones del calendario con su nota y estadísticas a la vista
   const alternarFila = clave => setDesplegadas(prev => { const s = new Set(prev); if(s.has(clave)) s.delete(clave); else s.add(clave); return s; }); useEffect(() => { setDesplegadas(new Set()); }, [mes, datos]);   // siempre se empieza con todo cerrado: al entrar, al cambiar de mes y al recargar los datos
@@ -234,22 +294,24 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
           </select>
         </label>
         {(() => {
-          // Aviso de qué tan viejos están los datos de Bustral. El botón «Actualizar redes» NO lee Bustral (pide sesión): recarga lo guardado y lee YouTube y Spotify en vivo; la lectura de Bustral
-          // la hace Claude cuando se lo piden en el chat («actualiza redes»). El texto lo dice con esas palabras para no confundirlo con el botón.
-          const diasDesde = f => Math.floor((Date.now() - new Date(f + 'T12:00:00').getTime()) / 86400000);
-          const plural = n => (n === 1 ? 'día' : 'días');
-          const calendarioLeido = datos.bustralPanel?.calendarioLeido || datos.leido;
-          const diasCal = diasDesde(calendarioLeido);
-          const diasMet = diasDesde(datos.leido);
-          if(diasCal < 1 && diasMet < 1) return <span className="redes-leido">Datos leídos de Bustral el {fechaLarga(calendarioLeido)}</span>;
+          // Frescura por fuente (2026-12-01): una marca por cada origen de datos, en vez de un párrafo. Bustral solo entrega su reporte una vez por semana, así que para Bustral «al día» es 7 días o menos;
+          // lo que se lee en vivo (YouTube, Spotify, Instagram) debería tener menos de 12 horas. El botón «Actualizar redes» recarga lo guardado y vuelve a leer lo público; Bustral, TikTok y Facebook los lee Claude («actualiza redes»).
+          const ms = f => new Date(/T/.test(f) ? f : f + 'T12:00:00').getTime();
+          const edad = f => { if(!f) return null; const h = (Date.now() - ms(f)) / 3600000; return h < 0 ? 0 : h; };
+          const texto = h => (h == null ? 'sin lectura' : h < 1 ? 'hace minutos' : h < 24 ? 'hace ' + Math.floor(h) + ' h' : 'hace ' + Math.floor(h / 24) + (Math.floor(h / 24) === 1 ? ' día' : ' días'));
+          const nivel = (h, verdeMax, amarilloMax) => (h == null ? 'gris' : h <= verdeMax ? 'verde' : h <= amarilloMax ? 'amarillo' : 'rojo');
+          const fuentes = [
+            { n: 'Calendario de Bustral', f: datos.bustralPanel?.calendarioLeido || datos.leido, v: 24 * 7, a: 24 * 14, t: 'Bustral entrega su reporte una vez por semana; «al día» es 7 días o menos. Se lee cuando le escribes a Claude: «actualiza redes».' },
+            { n: 'Seguidores y métricas', f: datos.leido, v: 24 * 7, a: 24 * 14, t: 'Seguidores y métricas de 30 días (Bustral y páginas públicas de cada red).' },
+            { n: 'Foto de seguidores', f: datos.fechaSeguidores || (datos.historialSeguidores || []).map(h => h.fecha).sort().pop(), v: 24 * 8, a: 24 * 15, t: 'Foto semanal de seguidores (pestaña Redes): conviene anotarla cada semana.' },
+            { n: 'Publicaciones de las redes', f: datos.publicacionesRedes?.leido, v: 24 * 3, a: 24 * 8, t: 'Cada publicación con sus vistas, me gusta y comentarios (YouTube, Instagram y TikTok).' },
+            { n: 'En vivo (YouTube, Spotify' + (enVivo?.fuentes?.instagram ? ', Instagram' : '') + ')', f: enVivo?.leidoEn, v: 12, a: 48, t: 'Lectura automática compartida: se guarda en SharePoint y se renueva sola cuando tiene más de 6 horas.' },
+          ];
           return (
-            <span className="redes-leido redes-leido-viejo" role="status">
-              Calendario y notas de Bustral leídos el {fechaLarga(calendarioLeido)}{diasCal >= 1 ? ` (hace ${diasCal} ${plural(diasCal)})` : ''}
-              {calendarioLeido !== datos.leido && <>; seguidores y métricas, el {fechaLarga(datos.leido)} (hace {diasMet} {plural(diasMet)})</>}. Los estados pueden haber cambiado.
-              {esAdministrador
-                ? ' El botón «Actualizar redes» recarga lo guardado, lee YouTube y Spotify en vivo y enlaza lo nuevo con el calendario; Instagram, TikTok, Facebook y Bustral se leen cuando le escribes a Claude en el chat: «actualiza redes».'
-                : ' El Administrador los actualiza desde Bustral.'}
-            </span>
+            <div className="redes-frescura" role="status" aria-label="Qué tan al día está cada fuente de datos">
+              {fuentes.map(x => { const h = edad(x.f); return <span key={x.n} className={'redes-chip redes-chip--' + nivel(h, x.v, x.a)} title={x.t}><i aria-hidden="true" />{x.n}: <strong>{texto(h)}</strong></span>; })}
+              {!esAdministrador && <span className="redes-leido">El Administrador actualiza lo de Bustral.</span>}
+            </div>
           );
         })()}
       </div>
@@ -265,6 +327,13 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
       </div>
       <p className="save-hint" style={{margin:'-6px 0 0'}}>El correo «Revisión de publicaciones de Lexara Abogados» queda en los Borradores de tu Outlook, con la lista de novedades de {MESES[mm - 1]} (fecha programada, aprobación, fecha y hora de publicación, y lo que no se publicó). No se envía solo.</p>
 
+      <nav className="redes-pestanas" role="tablist" aria-label="Partes del informe">
+        {[['resumen', 'Resumen'], ['calendario', 'Calendario'], ['redes', 'Redes'], ['publicaciones', 'Publicaciones']].map(([k, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={pestana === k} className={'redes-pestana' + (pestana === k ? ' activa' : '')} onClick={() => setPestana(k)}>{n}</button>
+        ))}
+      </nav>
+
+      <div hidden={pestana !== 'resumen'}>
       {/* «Publicado actualmente» a la izquierda y las fichas a la derecha (en pantallas angostas, una debajo de la otra) */}
       <div className={'redes-dividida' + (enVivo ? ' redes-dividida--2' : '')}>
       {enVivo && (
@@ -324,7 +393,9 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
         </div>
       </div>
       </div>
+      </div>
 
+      <div hidden={pestana !== 'calendario'}>
       <div className="redes-seccion">
         <h3>Calendario de {MESES[mm - 1]} {anio}: lo programado frente a lo publicado</h3>
         <p className="save-hint" style={{margin:'0 0 8px'}}>Haz clic en una publicación para desplegar su nota de Bustral y sus estadísticas (y desde ahí ver el copy y los enlaces). «Programada» es la fecha que tiene la pieza en el calendario de Bustral. Aprobar u objetar se hace en Bustral con tu sesión: el enlace abre su calendario.{datos.bustralPanel && <> Las notas que dejó quien objetó cada pieza en Bustral se leyeron el {fechaLarga(datos.bustralPanel.leido)} y se actualizan al pedir «actualiza redes». Por aprobar hoy: {datos.bustralPanel.porAprobar}.</>}</p>
@@ -367,6 +438,9 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
                       {(f.tipo === 'publicada' || f.salioEn) ? <>{fechaCorta(f.tipo === 'publicada' ? f.fecha : f.salioEn)}{((f.tipo === 'publicada' ? f.p : f.real)?.hora) && <> · {(f.tipo === 'publicada' ? f.p : f.real).hora}</>}{redes.length > 0 && <small>{redes.join(' · ')}</small>}</> : vencida ? <span className="redes-aun-venc">Aún no<small>Debió salir el {fechaCorta(f.g.fecha)}: lleva {f.diasVencida} día{f.diasVencida === 1 ? '' : 's'} de retraso</small></span> : <span className="redes-sin">Aún no</span>}
                     </td>
                     <td onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+                      {f.tipo === 'programada' && (!f.salioEn || f.g.vinculoManual) && (f.g.vinculoManual || String(f.g.fecha) <= new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)) && (
+                        <button type="button" className="redes-vincular-btn" onClick={() => setVinculando(f.g)} title="Si esta pieza ya salió en alguna red, elige cuál publicación es">{f.g.vinculoManual ? 'Vinculada · cambiar' : 'Vincular publicación'}</button>
+                      )}
                       {f.tipo === 'programada'
                         ? <a className="redes-bustral" href={BUSTRAL_CALENDARIO} target="_blank" rel="noopener noreferrer">{f.g.estado === 'video_aprobado' || f.g.estado === 'guion_aprobado' ? 'Revisar' : 'Aprobar / objetar'} en Bustral ↗</a>
                         : <span className="redes-sin">—</span>}
@@ -401,7 +475,11 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
           </table>
         </div>
       </div>
+      <RedesComparativo vista={vista} mesNombre={MESES[mm - 1] + ' ' + anio} onAbrir={abrir} />
+      </div>
 
+      <div hidden={pestana !== 'redes'}>
+      <RedesSeguidoresFoto historial={datos.historialSeguidores || []} onGuardar={guardarFoto} guardando={guardandoFoto} />
       <div className="redes-seccion">
         <h3>Seguidores y métricas de los últimos 30 días</h3>
         <p className="save-hint" style={{margin:'0 0 8px'}}>{datos.metricas30d.periodo}. Lo primero de cada red es cuántos seguidores tiene hoy y cuántos se sumaron en el mes.</p>
@@ -437,6 +515,9 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
         </div>
       </div>
 
+      </div>
+
+      <div hidden={pestana !== 'publicaciones'}>
       {todasRedes.length > 0 && (
         <div className="redes-seccion">
           <h3>Todas las publicaciones de las redes</h3>
@@ -480,6 +561,9 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
 
       <p className="save-hint">{datos.fuente} Las vistas por publicación solo se ven en YouTube y TikTok (Bustral, Facebook e Instagram no las entregan por pieza; Bustral tampoco mide TikTok, LinkedIn ni Spotify). «Nuevos seguidores del mes» de Instagram se podrá medir cuando se guarde un conteo mensual.</p>
 
+      </div>
+
+      {vinculando && <RedesVincularModal g={vinculando} candidatos={candidatosParaPieza(datos, vinculando)} vinculado={!!vinculando.vinculoManual} onVincular={c => vincularPieza(vinculando, c)} onQuitar={() => quitarVinculo(vinculando)} onCerrar={() => setVinculando(null)} />}
       {abierta && <DetalleRedes f={abierta} onClose={() => setAbierta(null)} />}
     </div>
   );

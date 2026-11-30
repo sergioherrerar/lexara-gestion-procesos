@@ -1082,11 +1082,11 @@
     }
   ],
   "bustralPanel": {
-    "leido": "2026-11-23",
-    "porAprobar": 0,
+    "leido": "2026-11-30",
+    "porAprobar": 3,
     "conError": 0,
-    "nota": "Leído del panel de Redes Sociales de Bustral (tareas pendientes): Por aprobar 0, Objetados en corrección 5, Con error 0. Bustral se cierra solo: lo que está por aprobar y no se decide en 2 días se aprueba automáticamente.",
-    "calendarioLeido": "2026-11-25",
+    "nota": "Leído del panel de Redes Sociales de Bustral (captura del usuario, 30-nov-2026): Por aprobar 3 (todos guiones; «Quedan 1 día y 23 h»), Objetados en corrección 5. Bustral se cierra solo: lo que está por aprobar y no se decide en 2 días se aprueba automáticamente.",
+    "calendarioLeido": "2026-11-30",
     "notaCalendario": "Calendario de noviembre y diciembre releído de Bustral el 23-nov-2026 (los estados coinciden); diciembre trae 12 publicaciones con guion aprobado, aún por grabar. El 25-nov-2026 se releyó el calendario completo: Bustral tiene hoy el Reel 4 el 13 de noviembre, el Reel 5 el 16 y el Reel 3 el 19 (las fechas del 12-nov eran 16, 19 y 12): las movió a los días en que se publicaron. El informe conserva la fecha original (la que se mide) y muestra la de hoy en Bustral en «fechaActual»."
   },
   "programadas": [
@@ -1228,6 +1228,26 @@
       "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
     },
     {
+      "fecha": "2026-12-07",
+      "titulo": "Feliz noche de velitas",
+      "tipo": "publicacion",
+      "estado": "por_aprobar",
+      "destino": "Otro",
+      "tieneVideo": false,
+      "aprobarAntes": "2026-12-02",
+      "copy": "Guion por aprobar en Bustral (captura del 30-nov-2026).",
+      "sinGuion": true
+    },
+    {
+      "fecha": "2026-12-08",
+      "titulo": "Guía rápida de fin de año para empleadores",
+      "tipo": "carrusel",
+      "estado": "guion_aprobado",
+      "destino": "Instagram",
+      "tieneVideo": false,
+      "copy": "Carrusel de 8 diapositivas: guía rápida de fin de año (prima de servicios, cesantías e intereses, vacaciones y liquidación). Guion y copy completos en Bustral."
+    },
+    {
       "fecha": "2026-12-10",
       "titulo": "Dotación: ¿puedes darle plata a tu trabajador en vez de la dotación?",
       "tipo": "publicacion",
@@ -1246,29 +1266,39 @@
       "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
     },
     {
-      "fecha": "2026-12-14",
-      "titulo": "Salario mínimo 2027: quién propone qué, qué pasa si no hay acuerdo y mi pronóstico",
-      "tipo": "publicacion",
-      "estado": "guion_aprobado",
+      "fecha": "2026-12-12",
+      "titulo": "Historia promocional Café laboral: Reforma pensional - Beneficios especiales.",
+      "tipo": "historia",
+      "estado": "por_aprobar",
       "destino": "Otro",
+      "tieneVideo": false,
+      "aprobarAntes": "2026-12-02",
+      "copy": "Guion por aprobar en Bustral (captura del 30-nov-2026)."
+    },
+    {
+      "fecha": "2026-12-14",
+      "titulo": "Corto Café laboral: Obligaciones laborales de las empresas en Diciembre",
+      "tipo": "historia",
+      "estado": "guion_aprobado",
+      "destino": "Instagram",
       "tieneVideo": false,
       "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
     },
     {
-      "fecha": "2026-12-17",
-      "titulo": "Prima de servicios: el 20 de diciembre es domingo",
+      "fecha": "2026-12-16",
+      "titulo": "Salario mínimo 2027: quién propone qué, qué pasa si no hay acuerdo y mi pronóstico",
       "tipo": "publicacion",
       "estado": "guion_aprobado",
-      "destino": "Otro",
+      "destino": "Instagram",
       "tieneVideo": false,
       "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
     },
     {
       "fecha": "2026-12-18",
-      "titulo": "Corto podcast 2 diciembre",
-      "tipo": "podcast",
+      "titulo": "Prima de servicios: el 20 de diciembre es domingo",
+      "tipo": "publicacion",
       "estado": "guion_aprobado",
-      "destino": "Otro",
+      "destino": "Instagram",
       "tieneVideo": false,
       "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
     },
@@ -1300,6 +1330,16 @@
       "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
     },
     {
+      "fecha": "2026-12-26",
+      "titulo": "Historia promocional Café laboral: Obligaciones laborales de las empresas en Diciembre",
+      "tipo": "historia",
+      "estado": "por_aprobar",
+      "destino": "Otro",
+      "tieneVideo": false,
+      "aprobarAntes": "2026-12-02",
+      "copy": "Guion por aprobar en Bustral (captura del 30-nov-2026)."
+    },
+    {
       "fecha": "2026-12-31",
       "titulo": "Feliz año nuevo",
       "tipo": "publicacion",
@@ -1329,6 +1369,14 @@
     {
       "anotado": "2026-11-17",
       "texto": "Reel 5 (negociación colectiva, Decreto 234): publicado el 16-nov en Instagram (visto «hace 20 h» por el equipo) y en YouTube Shorts (224 vistas, leído en vivo), tres días antes de su fecha programada (19-nov). Se agregó a mano; falta la hora de publicación. La próxima lectura de Bustral lo confirma o corrige."
+    },
+    {
+      "anotado": "2026-11-30",
+      "texto": "Captura del usuario del calendario de diciembre en Bustral: 3 guiones por aprobar (Feliz noche de velitas, 7-dic; dos historias promocionales de Café laboral, 12 y 26-dic; Bustral los aprueba solo en ~2 días si no se deciden) y un carrusel nuevo el 8-dic (título recortado, «Guí…»). Fechas movidas por Bustral, según el prefijo del título: Corto podcast 2 diciembre: 2026-12-18 → 2026-12-14; Salario mínimo 2027: 2026-12-14 → 2026-12-16; Prima de servicios: 2026-12-17 → 2026-12-18. La próxima lectura completa de Bustral lo confirma o corrige."
+    },
+    {
+      "anotado": "2026-11-30",
+      "texto": "Verificado con capturas del usuario en Bustral: Salario mínimo 2027 = 16-dic (video, guion aprobado), Prima de servicios = 18-dic (video, guion aprobado), el carrusel del 8-dic es «Guía rápida de fin de año para empleadores» (guion aprobado). CORRECCIÓN: la pieza del 14-dic es «Corto Café laboral: Obligaciones laborales de las empresas en Diciembre» (historia, guion aprobado); antes estaba como «Corto podcast 2 diciembre» (18-dic), que ya no aparece en Bustral con ese nombre. «Feliz noche de velitas» (por aprobar, 7-dic): Bustral avisa que todavía no tiene guion ni copy y que se aprueba sola si no se decide (1 día y 23 h)."
     }
   ],
   "estadisticas": {

@@ -235,6 +235,7 @@ export function useLexaraApp(){
   // lib/liquidacionIntereses.js, nunca se editan desde acá.
   const [tasasInteres, setTasasInteres] = useState([]);
   const [ipcMensual, setIpcMensual] = useState([]);
+  const [seguidoresRedes, setSeguidoresRedes] = useState([]);   // foto semanal de seguidores de las redes (lista «Seguidores Redes»)
   // Audiencias Términos (Informes > Procesos Judiciales, 2026-09-12) — mismo
   // criterio simple "sin panel propio" (crear/editar/eliminar vía crudGastos)
   // que Liquidación Intereses arriba; se asocian a Procesos por ID igual que
@@ -453,6 +454,7 @@ export function useLexaraApp(){
       setGastos(updated.find(l => l.key==='gastos')?.items || []);
       setTasasInteres(updated.find(l => l.key==='tasasInteres')?.items || []);
       setIpcMensual(updated.find(l => l.key==='ipc')?.items || []);
+      setSeguidoresRedes(updated.find(l => l.key==='seguidoresRedes')?.items || []);
       setAudiencias(updated.find(l => l.key==='audiencias')?.items || []);
       setTerminos(updated.find(l => l.key==='terminos')?.items || []);
       setPendientes(updated.find(l => l.key==='pendientes')?.items || []);
@@ -567,6 +569,7 @@ export function useLexaraApp(){
       setGastos(updated.find(l => l.key==='gastos')?.items || []);
       setTasasInteres(updated.find(l => l.key==='tasasInteres')?.items || []);
       setIpcMensual(updated.find(l => l.key==='ipc')?.items || []);
+      setSeguidoresRedes(updated.find(l => l.key==='seguidoresRedes')?.items || []);
       setAudiencias(updated.find(l => l.key==='audiencias')?.items || []);
       setTerminos(updated.find(l => l.key==='terminos')?.items || []);
       setPendientes(updated.find(l => l.key==='pendientes')?.items || []);
@@ -2201,6 +2204,9 @@ export function useLexaraApp(){
   // simple "sin panel propio" (crear/editar/eliminar con confirmación).
   const crudTasasInteresList = crudGastos('tasasInteres', tasasInteres, setTasasInteres);
   const crudIPC = crudGastos('ipc', ipcMensual, setIpcMensual);
+  const crudSeguidoresRedes = crudGastos('seguidoresRedes', seguidoresRedes, setSeguidoresRedes);
+  const crearSeguidoresRedes = crudSeguidoresRedes.crear;
+  const editarSeguidoresRedes = crudSeguidoresRedes.editar;
   const crearTasaInteres = crudTasasInteresList.crear;
   const editarTasaInteres = crudTasasInteresList.editar;
   const eliminarTasaInteres = crudTasasInteresList.eliminar;
@@ -2327,7 +2333,7 @@ export function useLexaraApp(){
     procesos, clientes, facturas, ordenesCompra, colaboradores, formasPago, desistimientos, tiposAccion,
     tutelas, temas, valoresEntidad, horasExtras, vacacionesPeriodos,
     proveedoresGastos, cuentasCobroGastos, pagosPorRealizar, gastos,
-    tasasInteres, ipcMensual,
+    tasasInteres, ipcMensual, seguidoresRedes, crearSeguidoresRedes, editarSeguidoresRedes,
     audiencias, terminos, pendientes,
     crearAudiencia, editarAudiencia, eliminarAudiencia,
     crearTermino, editarTermino, eliminarTermino,
