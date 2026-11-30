@@ -37,7 +37,7 @@ export async function generarExcelCobertura(nombreArchivo, r, mes, extra, opcion
   ].forEach(f => wr.addRow({ c: f[0], n: f[1] })); wr.getColumn('n').alignment = { horizontal: 'right' };
 
   const w1 = wb.addWorksheet('No reportadas');
-  encabezar(w1, [{ header: 'Radicado', key: 'r', width: 26 }, { header: 'Proceso (portal)', key: 'p', width: 14 }, { header: 'Demandante', key: 'd1', width: 30 }, { header: 'Demandado', key: 'd2', width: 30 }, { header: 'Fecha de la actuación', key: 'f', width: 16 }, { header: 'Actuación en la Rama', key: 'a', width: 44 }, { header: 'RDL debió reportarla el', key: 'l', width: 16 }, { header: 'Carpeta de RDL (Drive)', key: 'dr', width: 40 }]);
+  encabezar(w1, [{ header: 'Radicado', key: 'r', width: 26 }, { header: 'Proceso (portal)', key: 'p', width: 14 }, { header: 'Demandante', key: 'd1', width: 30 }, { header: 'Demandado', key: 'd2', width: 30 }, { header: 'Fecha de la actuación', key: 'f', width: 16 }, { header: 'Actuación en la Rama', key: 'a', width: 44 }, { header: 'RDL debió reportarla el', key: 'l', width: 16 }, { header: 'Último auto (Drive de RDL)', key: 'dr', width: 40 }]);
   r.noReportadas.forEach(x => w1.addRow({ r: num(x.proceso), p: x.proceso.Radicado || '', d1: x.proceso.Demandante || '', d2: x.proceso.Demandado || '', f: dma(x.fecha), a: x.actuacion, l: dma(x.limite), dr: x.drive }));
 
   const w2 = wb.addWorksheet('Reportadas tarde');
@@ -53,11 +53,11 @@ export async function generarExcelCobertura(nombreArchivo, r, mes, extra, opcion
   r.cobradosSinNovedad.forEach(x => w4.addRow({ r: x.radicado, c: x.consecutivo, d1: x.demandante, d2: x.demandado, m: x.movimientoRama == null ? 'no consultado' : x.movimientoRama })); w4.getColumn('m').alignment = { horizontal: 'right' };
 
   const w5 = wb.addWorksheet('Terminados que reporta');
-  encabezar(w5, [{ header: 'Radicado', key: 'r', width: 26 }, { header: 'Proceso (portal)', key: 'p', width: 14 }, { header: 'Despacho', key: 'd', width: 36 }, { header: 'Última novedad que reportó', key: 'u', width: 18 }, { header: 'Carpeta de RDL (Drive)', key: 'dr', width: 40 }]);
+  encabezar(w5, [{ header: 'Radicado', key: 'r', width: 26 }, { header: 'Proceso (portal)', key: 'p', width: 14 }, { header: 'Despacho', key: 'd', width: 36 }, { header: 'Última novedad que reportó', key: 'u', width: 18 }, { header: 'Último auto (Drive de RDL)', key: 'dr', width: 40 }]);
   r.terminadosQueReporta.forEach(x => w5.addRow({ r: x.radicado, p: x.proceso.Radicado || '', d: x.despacho, u: dma(x.ultima), dr: x.drive }));
 
   const w6 = wb.addWorksheet('RDL reporta, no en portal');
-  encabezar(w6, [{ header: 'Radicado', key: 'r', width: 26 }, { header: 'Consecutivo', key: 'c', width: 14 }, { header: 'Despacho', key: 'd', width: 36 }, { header: 'Demandante', key: 'd1', width: 30 }, { header: 'Demandado', key: 'd2', width: 30 }, { header: 'Última novedad', key: 'u', width: 16 }, { header: 'Carpeta de RDL (Drive)', key: 'dr', width: 40 }]);
+  encabezar(w6, [{ header: 'Radicado', key: 'r', width: 26 }, { header: 'Consecutivo', key: 'c', width: 14 }, { header: 'Despacho', key: 'd', width: 36 }, { header: 'Demandante', key: 'd1', width: 30 }, { header: 'Demandado', key: 'd2', width: 30 }, { header: 'Última novedad', key: 'u', width: 16 }, { header: 'Último auto (Drive de RDL)', key: 'dr', width: 40 }]);
   r.enRdlNoPortal.forEach(x => w6.addRow({ r: x.radicado, c: x.consecutivo, d: x.despacho, d1: x.demandante, d2: x.demandado, u: dma(x.ultima), dr: x.drive }));
 
   // Diferencias por corregir y seguimiento fuera del portal (de los informes diarios y, si se subió, del Excel mensual)

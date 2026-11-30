@@ -35,7 +35,7 @@ function Tabla({ titulo, ayuda, filas, columnas, vacio, abierta = false }){
     </section>
   );
 }
-const enlaceDrive = u => u ? <a href={u} target="_blank" rel="noopener noreferrer">Abrir carpeta de RDL</a> : '—';
+const enlaceDrive = u => u ? <a href={u} target="_blank" rel="noopener noreferrer">Abrir último auto (Drive de RDL)</a> : '—';
 
 export default function CoberturaRDLTab({ procesos, config, notify, liveMode, onAbrirProceso }){
   const hoy = hoyISO();
@@ -217,7 +217,7 @@ export default function CoberturaRDLTab({ procesos, config, notify, liveMode, on
 
           <Tabla titulo="Actuaciones importantes que RDL no reportó" abierta ayuda="Están en la Rama, pasaron 2 días hábiles y RDL no las trajo en ningún informe del periodo. Es la evidencia para reclamar el seguimiento."
             filas={R.noReportadas} vacio="RDL reportó todas las actuaciones importantes."
-            columnas={[{ t: 'Proceso', v: f => <>{abrir(f.proceso)}<br /><span className="rama-res-suave">{f.proceso.Demandante || ''}</span></> }, { t: 'Fecha', v: f => dma(f.fecha) }, { t: 'Actuación en la Rama', v: f => f.actuacion }, { t: 'Debió reportarla el', v: f => dma(f.limite) }, { t: '¿RDL lo cobra? (su Excel)', v: f => cobra(f.proceso) }, { t: 'Carpeta de RDL', v: f => enlaceDrive(f.drive) }]} />
+            columnas={[{ t: 'Proceso', v: f => <>{abrir(f.proceso)}<br /><span className="rama-res-suave">{f.proceso.Demandante || ''}</span></> }, { t: 'Fecha', v: f => dma(f.fecha) }, { t: 'Actuación en la Rama', v: f => f.actuacion }, { t: 'Debió reportarla el', v: f => dma(f.limite) }, { t: '¿RDL lo cobra? (su Excel)', v: f => cobra(f.proceso) }, { t: 'Último auto (Drive de RDL)', v: f => enlaceDrive(f.drive) }]} />
           <Tabla titulo="Reportadas tarde" ayuda="RDL sí las reportó, pero pasados más de 2 días hábiles."
             filas={R.tardias} vacio="No hay actuaciones reportadas con retraso."
             columnas={[{ t: 'Proceso', v: f => abrir(f.proceso) }, { t: 'Actuación', v: f => f.actuacion }, { t: 'Fecha', v: f => dma(f.fecha) }, { t: 'La reportó el', v: f => dma(f.recibido) }, { t: 'Días hábiles de retraso', der: true, v: f => f.retraso }]} />
@@ -229,9 +229,9 @@ export default function CoberturaRDLTab({ procesos, config, notify, liveMode, on
             columnas={[{ t: 'Radicado', v: f => f.radicado }, { t: 'Consecutivo', v: f => f.consecutivo }, { t: 'Demandante', v: f => f.demandante }, { t: 'Movimiento en la Rama', der: true, v: f => f.movimientoRama == null ? 'no consultado' : f.movimientoRama }]} />
           <Tabla titulo="Terminados en el portal que RDL sigue reportando" ayuda="Si los cobra, hay que pedirle que los saque de la vigilancia."
             filas={R.terminadosQueReporta} vacio="RDL no reportó procesos terminados."
-            columnas={[{ t: 'Proceso', v: f => abrir(f.proceso) }, { t: 'Radicado', v: f => onAbrirProceso && f.proceso ? <button type="button" className="celda-enlace" onClick={() => onAbrirProceso(f.proceso.id)} title="Abrir este proceso">{f.radicado}</button> : f.radicado }, { t: 'Última novedad', v: f => dma(f.ultima) }, { t: 'Carpeta de RDL', v: f => enlaceDrive(f.drive) }]} />
+            columnas={[{ t: 'Proceso', v: f => abrir(f.proceso) }, { t: 'Radicado', v: f => onAbrirProceso && f.proceso ? <button type="button" className="celda-enlace" onClick={() => onAbrirProceso(f.proceso.id)} title="Abrir este proceso">{f.radicado}</button> : f.radicado }, { t: 'Última novedad', v: f => dma(f.ultima) }, { t: 'Último auto (Drive de RDL)', v: f => enlaceDrive(f.drive) }]} />
           <Tabla titulo="RDL los reporta y no están en el portal" filas={R.enRdlNoPortal} vacio="Todos los procesos que RDL reportó están en el portal."
-            columnas={[{ t: 'Radicado', v: f => f.radicado }, { t: 'Despacho', v: f => f.despacho }, { t: 'Demandante', v: f => f.demandante }, { t: 'Última novedad', v: f => dma(f.ultima) }, { t: 'Carpeta de RDL', v: f => enlaceDrive(f.drive) }]} />
+            columnas={[{ t: 'Radicado', v: f => f.radicado }, { t: 'Despacho', v: f => f.despacho }, { t: 'Demandante', v: f => f.demandante }, { t: 'Última novedad', v: f => dma(f.ultima) }, { t: 'Último auto (Drive de RDL)', v: f => enlaceDrive(f.drive) }]} />
           {(diferenciasTodas.length > 0 || fueraTodas.length > 0 || ignoradosTotal > 0) && (
             <section className="cob-bloque" style={{ marginTop: 22 }}>
               <h4 style={{ margin: '0 0 6px' }}>Lo que NO es novedad y los datos por corregir</h4>

@@ -2,6 +2,14 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-11-30 (262)
+- **Corrección: «Auto en Drive de RDL» abría el mismo auto en todas las actuaciones** — lo vio el usuario (todas abrían el auto de 2026). Causa: el enlace que RDL pone en el radicado de cada informe es el del **último auto** del proceso (un solo archivo), no el de cada actuación, y yo lo había tratado como una carpeta.
+  - El botón **ya no sale en todas las actuaciones**: solo en las que son de la misma fecha que ese último auto que RDL enlazó.
+  - Nuevo botón arriba, **«Último auto en el Drive de RDL»**, que abre ese archivo y dice de qué informe y de qué actuación es, para comparar la fecha y el número del auto con la Rama.
+  - El enlace que se usa es el del informe **más reciente** (antes se podía quedar con el de un informe viejo).
+  - El botón por actuación de SAMAI se llama ahora **«Expediente en SAMAI»** (abre el expediente del proceso, no el auto exacto).
+  - En Vigilancia RDL y su Excel, la columna «Carpeta de RDL (Drive)» pasa a llamarse **«Último auto (Drive de RDL)»**.
+
 ## 2026-11-30 (261)
 - **Pestaña Rama Judicial: cinco ayudas para la revisión y actualización del proceso** — pedido del usuario, desde el punto de vista del abogado:
   - **1. Ver y corregir antes de actualizar, y constancia de la revisión.** «Actualizar Histórico y Estado» ahora abre una **vista previa editable**: los renglones que se agregarían al Histórico (se puede quitar uno o corregir su texto), la marca de la actualización, el Estado y la Fecha último estado que quedarían, y la casilla **«Marcar el proceso como revisado hoy»**. Nada queda guardado hasta «Guardar cambios». Además, arriba de la pestaña, **«Revisado el [fecha] por [persona]»** con el botón **«✓ Marcar como revisado»** (en rojo/naranja si pasaron más de 30 días o no hay revisión). La revisión queda **compartida por todo el equipo** en SharePoint (sitio raíz, carpeta ADMINISTRACION/Revisiones, un archivo por proceso, no toca la lista de Procesos).

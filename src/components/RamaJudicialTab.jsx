@@ -207,8 +207,8 @@ function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audi
       <td className="rama-term">{fechaDMA(act.fechaFinal) || ''}</td>
       <td className="rama-term">{fechaDMA(act.registro) || ''}</td>
       <td className="rama-acc">
-        {samaiUrl && <button type="button" className="rama-btn rama-btn--exp" onClick={() => abrirEnSamai(samaiUrl)} title="Abre el expediente digital en SAMAI, donde está el auto de esta actuación (depende de su acceso a SAMAI)"><Ico n="externo" />Auto en SAMAI</button>}
-        {onDriveRDL && <button type="button" className="rama-btn rama-btn--exp" onClick={() => onDriveRDL(act)} disabled={cargandoDrive} title="Abre la carpeta de este proceso en el Drive de RDL (el enlace sale de sus informes diarios) para ver el mismo auto y corroborar"><Ico n="carpeta" />{cargandoDrive ? 'Buscando…' : 'Auto en Drive de RDL'}</button>}
+        {samaiUrl && <button type="button" className="rama-btn rama-btn--exp" onClick={() => abrirEnSamai(samaiUrl)} title="Abre el expediente digital del proceso en SAMAI (no el auto exacto): busque ahí el auto de esta fecha. Depende de su acceso a SAMAI."><Ico n="externo" />Expediente en SAMAI</button>}
+        {onDriveRDL && <button type="button" className="rama-btn rama-btn--exp" onClick={() => onDriveRDL()} disabled={cargandoDrive} title="RDL enlaza en su informe el ÚLTIMO auto de este proceso, y esta actuación es de la misma fecha que ese informe: abre ese archivo en el Drive de RDL para corroborar que es el mismo auto"><Ico n="carpeta" />{cargandoDrive ? 'Abriendo…' : 'Auto en Drive de RDL'}</button>}
         {canWrite && onGuardarPieza && (
           <>
             <input type="file" ref={inputPieza} style={{ display: 'none' }} onChange={e => { const a = e.target.files && e.target.files[0]; e.target.value = ''; if(a) onGuardarPieza(act, a); }} />
@@ -269,20 +269,21 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
     }catch(err){ console.error(err); notify?.('No se pudo guardar en Digitales: ' + (err && err.message ? err.message : err), 'error'); }
     finally{ setGuardandoPieza(false); }
   }
-  // «Auto en Drive de RDL»: la carpeta del proceso en el Drive de RDL (de sus informes diarios) para ver el mismo auto que en SAMAI.
-  async function abrirDriveRDL(rad, act){
+  // «Último auto en el Drive de RDL»: en cada informe diario de RDL el radicado enlaza el ÚLTIMO auto del proceso (un solo archivo, no uno por actuación). Se abre ese archivo y se dice de qué informe y de qué actuación es,
+  // para que el abogado compare la fecha y el número del auto con la actuación de la Rama.
+  async function abrirDriveRDL(rad){
     const c21 = String(rad || '').replace(/\D/g, '').slice(0, 21);
-    if(c21.length < 21){ notify?.('Este proceso no tiene un número completo de 23 dígitos para buscar la carpeta de RDL.', 'info'); return; }
-    if(!getAccount()){ notify?.('La carpeta de RDL se busca en los informes del correo de Gerencia; en el modo demo no hay buzón.', 'info'); return; }
+    if(c21.length < 21){ notify?.('Este proceso no tiene un número completo de 23 dígitos para buscar el auto de RDL.', 'info'); return; }
+    if(!getAccount()){ notify?.('El auto de RDL se busca en sus informes del correo de Gerencia; en el modo demo no hay buzón.', 'info'); return; }
     setCargandoDrive(true);
     try{
       const e = await carpetaRDLDe(c21);
-      if(!e || !e.drive){ notify?.('RDL no ha incluido este proceso en sus informes de los últimos 120 días, así que no tengo el enlace de su carpeta. Pruebe con SAMAI o pídasela a RDL.', 'info'); return; }
-      const dia = String(act.fecha || '').slice(0, 10);
-      const reportada = (e.fechas || []).includes(dia);
+      setRdl({ cargado: true, entry: e || null });
+      if(!e || !e.drive){ notify?.('RDL no ha incluido este proceso (con enlace) en sus informes de los últimos 120 días, así que no tengo el auto. Pruebe con SAMAI o pídaselo a RDL.', 'info'); return; }
+      const fAct = (e.driveFechas || []).slice().sort().pop();
       window.open(e.drive, '_blank', 'noopener,noreferrer');
-      notify?.(reportada ? 'Abrí la carpeta de RDL de este proceso. RDL sí reportó la actuación del ' + fechaDMA(dia) + ': busque el auto de esa fecha.' : 'Abrí la carpeta de RDL de este proceso. OJO: RDL no reportó una actuación con fecha ' + fechaDMA(dia) + ' (' + (e.fechas || []).length + ' fechas reportadas); revise que el auto sea el mismo.', reportada ? 'success' : 'info');
-    }catch(err){ console.error(err); notify?.('No se pudo buscar la carpeta de RDL: ' + (err && err.message ? err.message : err), 'error'); }
+      notify?.('Abrí el último auto que RDL enlazó de este proceso (informe del ' + fechaDMA(e.driveRecibido) + (fAct ? ', actuación del ' + fechaDMA(fAct) : '') + '). RDL enlaza solo el auto más reciente, no uno por actuación: compare la fecha y el número del auto con la actuación de la Rama.', 'info');
+    }catch(err){ console.error(err); notify?.('No se pudo buscar el auto de RDL: ' + (err && err.message ? err.message : err), 'error'); }
     finally{ setCargandoDrive(false); }
   }
   const [accesoSamai, setAccesoSamai] = useState(null);   // { rad, despacho }: ventana «Solicitar acceso en SAMAI»
@@ -559,7 +560,7 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
         </div>
       )}
       {actsPrincipal && actsPrincipal.length > 0 && (
-        <AlertasDelProceso alertas={alertas} rdlCargado={rdl.cargado} puedeComparar={String(principal || '').length >= 21} comparandoRdl={comparandoRdl} onComparar={compararConRDL}
+        <AlertasDelProceso alertas={alertas} rdlCargado={rdl.cargado} puedeComparar={String(principal || '').length >= 21} comparandoRdl={comparandoRdl} onComparar={compararConRDL} onUltimoAuto={() => abrirDriveRDL(principal)} cargandoAuto={cargandoDrive}
           onImpulsoWord={impulsoWord} onImpulsoCorreo={impulsoCorreo} onActualizar={() => setPrevia(actsPrincipal)} canWrite={canWrite} />
       )}
       {actsPrincipal && actsPrincipal.length > 0 && <CorreosDelProceso estado={correos} onBuscar={buscarCorreos} canWrite={canWrite} guardandoId={guardandoCorreoId} onGuardarAdjuntos={guardarAdjuntosCorreo} />}
@@ -678,7 +679,7 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
                                 key={a.consecutivo + '-' + a.fecha} act={a} canWrite={canWrite}
                                 nuevo={idsNuevas.has(a.consecutivo)} enHistorico={yaEstaEnHistorico(a, historico)}
                                 onAgregar={agregarUno}
-                                samaiUrl={(urlsSamai(radSel, p.despacho) || {}).expediente || ''} onDriveRDL={a2 => abrirDriveRDL(radSel, a2)} cargandoDrive={cargandoDrive} onGuardarPieza={guardarPieza} guardandoPieza={guardandoPieza} onPendiente={onCrearPendiente ? setPendienteDe : null} correosDelDia={rad === principal ? correosDeActuacion(a) : []} guardandoCorreoId={guardandoCorreoId} onGuardarAdjuntosCorreo={guardarAdjuntosCorreo}
+                                samaiUrl={(urlsSamai(radSel, p.despacho) || {}).expediente || ''} onDriveRDL={(rad === principal && rdl.entry && rdl.entry.drive && (rdl.entry.driveFechas || []).includes(String(a.fecha || '').slice(0, 10)) && !esDeTramite(a)) ? () => abrirDriveRDL(radSel) : null} cargandoDrive={cargandoDrive} onGuardarPieza={guardarPieza} guardandoPieza={guardandoPieza} onPendiente={onCrearPendiente ? setPendienteDe : null} correosDelDia={rad === principal ? correosDeActuacion(a) : []} guardandoCorreoId={guardandoCorreoId} onGuardarAdjuntosCorreo={guardarAdjuntosCorreo}
                                 hoy={hoy} audiencias={audiencias || []} terminos={terminos || []} puedeCrear={puedeCrear} onCrear={abrirCrear}
                               />
                             ))}
