@@ -2,6 +2,13 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (278)
+- **Campana de redes: aviso de novedad cuando cambia algo en Bustral** — el portal guarda una «foto» de los estados y fechas de cada pieza del calendario de Bustral (SharePoint, `ADMINISTRACION/Redes/estados-bustral.json`) y, cuando se vuelve a leer el calendario, la compara con la anterior y deja una novedad por cada cambio, en la campana con el tipo **«Novedad en Bustral»** (para Soporte y Administrador/Jefe, durante 7 días, con el botón «Atendido»):
+  - **Cambio de estado**, por ejemplo «Cambió de Video objetado a Video aprobado» (en verde si es una mejora).
+  - **Fecha movida:** «Bustral la movió del 14 al 16 de dic».
+  - **Pieza nueva** en el calendario y **pieza que ya no aparece**.
+  - La primera vez solo toma la foto de partida (no avisa de lo que ya existía). El primero que abre el portal después de una lectura nueva deja el resultado guardado para todo el equipo.
+
 ## 2026-12-01 (277)
 - **Redes sociales: «Lo más importante del mes»** — resumen automático arriba de la pestaña Resumen, con las conclusiones que antes se escribían a mano, calculadas con los datos del informe y para el mes elegido: **producción y cumplimiento** del calendario de Bustral, **la pieza más y menos vista**, **lo que hay que atender** (objetadas que igual se publicaron, vencidas sin publicar, con los reels y los días), **retrasos**, **crecimiento de seguidores** desde la foto anterior y **lo que viene** (guiones por aprobar, piezas próximas sin video). Cada punto va marcado como bien, para atender o informativo. Botón **«Copiar resumen»** para pegarlo en el correo a Bustral o en un reporte. En un mes que aún no empieza dice cuántas piezas hay programadas en vez de «0%».
 
