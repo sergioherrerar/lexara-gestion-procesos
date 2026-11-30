@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-11-30 (257)
+- **Corrección: error «onAsignarPagosGerencia is not defined» en Administración → Egresos → Gastos → Pagos por realizar** — al abrir «Realizar pago del mes» la pantalla se caía con «Algo salió mal». Faltaba pasarle la función que avisa a Gerencia a la lista de Gastos; ya se le pasa y el modal abre bien.
+
 ## 2026-11-28 (256)
 - **Histórico en orden de fechas, y Estado / Fecha último estado desde él** — pedido del usuario:
   - **Histórico ordenado:** si se agrega una anotación al Histórico, queda en orden de fechas: la más **antigua arriba** y la más **nueva abajo** (los renglones sin fecha se quedan pegados al renglón con fecha que tienen encima). Se ordena solo al guardar y también con el botón **«Ordenar por fecha»** bajo el Histórico (pestaña Trazabilidad).

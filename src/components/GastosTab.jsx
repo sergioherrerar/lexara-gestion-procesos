@@ -277,7 +277,7 @@ function SoporteField({ label, url, fecha, shareUrl, onElegir, textoBoton = "Ele
   );
 }
 
-function RegistrosSection({ nombreLista, registros, proveedores, conNumero, conTipo, conSoportes, shareUrl, siguienteNumero, onCrear, onEditar, onEliminar, canWrite, notify, colaboradores, liveMode }){
+function RegistrosSection({ nombreLista, registros, proveedores, conNumero, conTipo, conSoportes, shareUrl, siguienteNumero, onCrear, onEditar, onEliminar, canWrite, notify, colaboradores, liveMode, onAsignarPagosGerencia }){
   const hoyRef = new Date();
   const [enviandoGastos, setEnviandoGastos] = useState(false);
   const [avisoMes, setAvisoMes] = useState(false); // recordatorio del mes antes de armar el correo de gastos
@@ -603,7 +603,7 @@ export default function GastosTab({ config, proveedoresGastos, gastos,
       )}
       {subTab==='gastos' && (
         <RegistrosSection nombreLista="Gastos" registros={gastos} proveedores={proveedoresGastos} conNumero conTipo conSoportes shareUrl={shareUrl} siguienteNumero={siguienteNumero}
-          onCrear={onCrearGasto} onEditar={onEditarGasto} onEliminar={onEliminarGasto} canWrite={canWrite} notify={notify} colaboradores={colaboradores} liveMode={liveMode} />
+          onCrear={onCrearGasto} onEditar={onEditarGasto} onEliminar={onEliminarGasto} canWrite={canWrite} notify={notify} colaboradores={colaboradores} liveMode={liveMode} onAsignarPagosGerencia={onAsignarPagosGerencia} />
       )}
     </div>
   );
