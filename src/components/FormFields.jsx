@@ -50,7 +50,7 @@ function htmlLimpio(html){
   return String(html ?? "").replace(/&nbsp;/g, " ").split(String.fromCharCode(160)).join(" ");
 }
 
-const FUENTES = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Courier New'];
+const FUENTES = ['Aptos', 'Arial', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Courier New'];
 const TAMANOS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
 
 export function RichTextEditor({ value, onChange, readOnly, alFinal }){
@@ -100,7 +100,8 @@ export function RichTextEditor({ value, onChange, readOnly, alFinal }){
     if(seleccionGuardada.current){ sel.removeAllRanges(); sel.addRange(seleccionGuardada.current); }
     if(!sel.rangeCount || sel.isCollapsed || !ref.current.contains(sel.anchorNode)) document.execCommand('selectAll', false);   // sin texto seleccionado: a todo el cuadro
     document.execCommand('styleWithCSS', false, true);
-    if(tipo === 'fuente') document.execCommand('fontName', false, valor);
+    // Aptos viene con Microsoft 365: si el equipo no la tiene, se ve con Calibri o Arial en vez de la letra por defecto del navegador.
+    if(tipo === 'fuente') document.execCommand('fontName', false, valor === 'Aptos' ? 'Aptos, Calibri, Arial, sans-serif' : valor);
     else{
       document.execCommand('fontSize', false, '7');   // marca el texto; luego se cambia al tamaño exacto elegido
       ref.current.querySelectorAll('span[style*="font-size"], font[size]').forEach(el => {

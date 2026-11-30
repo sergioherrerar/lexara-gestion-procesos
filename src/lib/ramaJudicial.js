@@ -202,7 +202,10 @@ export function actuacionesNuevas(actuaciones, historicoHtml){
   const desde = ultimaFechaDelHistorico(historicoHtml);
   const fondo = (actuaciones || []).filter(a => !esDeTramite(a) && !yaEstaEnHistorico(a, historicoHtml));
   const elegidas = desde ? fondo.filter(a => String(a.fecha || '').slice(0, 10) >= desde) : fondo.slice(0, 10);
-  return elegidas.slice().sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || (a.consecutivo || 0) - (b.consecutivo || 0));
+  const ordenadas = elegidas.slice().sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || (a.consecutivo || 0) - (b.consecutivo || 0));
+  // La Rama a veces trae DOS actuaciones del mismo día con el mismo nombre (p. ej. «Auto corre traslado del dictamen pericial» dos veces): en el Histórico queda UN renglón, no dos iguales (2026-12-01).
+  const vistas = new Set();
+  return ordenadas.filter(a => { const k = normalize(renglonHistorico(a, 140)).replace(/\s+/g, ' ').replace(/[.…]$/, ''); if(vistas.has(k)) return false; vistas.add(k); return true; });
 }
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

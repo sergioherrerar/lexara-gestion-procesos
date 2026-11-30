@@ -2944,7 +2944,8 @@ export function htmlHistoricoDesdeEstado(estadoAnterior, fechaUltimoEstado){
 // actuaciones quedaban pegadas: "…garantía. 05-10-2026 prueba…").
 export function estadoComoTexto(estado){
   const crudo = String(estado || "");
-  return /<[a-z!/]/i.test(crudo) ? cuerpoCorreoComoTexto(crudo) : crudo.replace(/\r\n?/g, "\n");
+  // También si trae solo entidades (SharePoint guarda los dos puntos como «&#58;»: «3&#58;00PM»): sin decodificarlas, el Estado se copiaba al Histórico con el «&#58;» a la vista (2026-12-01).
+  return /<[a-z!/]/i.test(crudo) || /&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|nbsp);/i.test(crudo) ? cuerpoCorreoComoTexto(crudo) : crudo.replace(/\r\n?/g, "\n");
 }
 // Si `nuevo` es `anterior` + algo más al final (lo más común: se escribe una actuación debajo de
 // las que ya había), devuelve solo ese "algo más"; si no, null. Ignora diferencias de espacios/saltos.

@@ -6,9 +6,15 @@
 const RE_FECHA = /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/;
 const RE_MARCA = /Actualizado desde la Rama Judicial/i;
 
+// Entidades numéricas escapadas dos veces («3&amp;#58;00PM» se ve como «3&#58;00PM»; SharePoint guarda el «:» como «&#58;» y una copia del Estado lo escapó de nuevo): se vuelven el carácter que son.
+export function repararEntidades(html){
+  return String(html || '').replace(/&amp;#(\d{1,6});/g, (m, n) => { try{ return String.fromCodePoint(Number(n)); }catch(e){ return m; } })
+    .replace(/&amp;#x([0-9a-f]{1,6});/gi, (m, n) => { try{ return String.fromCodePoint(parseInt(n, 16)); }catch(e){ return m; } });
+}
 function textoDe(html){
   return String(html || '')
     .replace(/<[^>]*>/g, '')
+    .replace(/&#(\d{1,6});/g, (m, n) => { try{ return String.fromCodePoint(Number(n)); }catch(e){ return m; } })
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ').trim();
 }
@@ -36,7 +42,7 @@ export function renglonesDelHistorico(historico){
   }else{
     partes = crudo.split(/\r?\n/).map(l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
   }
-  return partes.map(h => ({ html: h.trim(), texto: textoDe(h) })).filter(r => r.texto || /<img/i.test(r.html));
+  return partes.map(h => repararEntidades(h)).map(h => ({ html: h.trim(), texto: textoDe(h) })).filter(r => r.texto || /<img/i.test(r.html));
 }
 
 // Agrupa: cada renglón con fecha abre un grupo; los que no tienen fecha se suman al grupo anterior.
@@ -60,7 +66,7 @@ export function ordenarHistorico(historico){
     if(!b.g.iso) return b.i === 0 ? 1 : -1;
     return a.g.iso < b.g.iso ? -1 : a.g.iso > b.g.iso ? 1 : a.i - b.i;
   }).map(x => x.g);
-  const cambio = ordenados.some((g, i) => g !== grupos[i]);
+  const cambio = ordenados.some((g, i) => g !== grupos[i]) || repararEntidades(historico) !== String(historico || '');
   const html = ordenados.map(g => g.renglones.map(r => `<div>${r.html}</div>`).join('')).join('');
   return { html, cambio };
 }

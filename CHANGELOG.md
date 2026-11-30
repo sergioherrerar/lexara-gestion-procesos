@@ -2,6 +2,15 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (267)
+- **Tipo de letra «Aptos»** en el Histórico, el Estado y las Observaciones (la letra de Word/Microsoft 365), como primera opción de la lista. Si el equipo no la tiene instalada, se ve con Calibri o Arial.
+
+## 2026-12-01 (266)
+- **Corrección: al guardar, la hora salía como «3&#58;00PM» en el Histórico** — la vio el usuario en el proceso 2009-01102. SharePoint guarda los dos puntos como «&#58;» y, cuando el Estado no traía etiquetas HTML, el portal no decodificaba esa entidad: al archivar el Estado en el Histórico copiaba una línea con el «&#58;» a la vista (y como no era igual a la línea ya existente, quedaba repetida).
+  - **Causa corregida:** el Estado ahora decodifica las entidades (también cuando solo trae entidades y no etiquetas), así que ya no se copia una línea dañada ni repetida.
+  - **Actuaciones repetidas:** la Rama a veces trae dos actuaciones del mismo día con el mismo nombre (p. ej. «Auto corre traslado del dictamen pericial» el 22-06-2026) y «Actualizar Histórico y Estado» las agregaba como dos renglones iguales. Ahora, de las que tienen el mismo renglón, entra **una sola** al Histórico y a la vista previa.
+  - **Reparación de lo ya dañado:** al guardar el Histórico o pulsar «Ordenar por fecha», las líneas con «&#58;» a la vista (escapado dos veces) vuelven a leerse «:». No se borra nada: si quedó una línea repetida, se elimina a mano.
+
 ## 2026-12-01 (265)
 - **Tipo de letra y tamaño en el Histórico, el Estado y las Observaciones** — pedido del usuario. La barra del editor tiene ahora las listas **«Tipo de letra»** (Arial, Calibri, Cambria, Georgia, Times New Roman, Verdana, Tahoma, Courier New) y **«Tamaño»** (8 a 24). Se aplican al texto seleccionado; **sin selección, a todo el cuadro**.
   - El **Estado** pasó de cuadro de texto plano a este editor con formato. Mientras no se le aplique letra o tamaño se sigue guardando como **texto plano** (renglones separados por salto de línea, como siempre); solo si se le da formato se guarda con formato (HTML).
