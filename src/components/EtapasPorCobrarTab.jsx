@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ValidarEtapaModal from './ValidarEtapaModal';
-import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros } from '../lib/graph';
+import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros, ordenCompraNumero, fechaFromPartes } from '../lib/graph';
 import { resumenesDeLote } from '../lib/novedadesRama';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
 import { procesosDeCorreo } from '../lib/ramaResumen';
 import { etiquetaEtapa } from '../lib/propuestaServicios';
-import { hashTexto, smmlvDelAnio, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
+import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
 
 // «Etapas por cobrar» (2026-11-27, pedido del usuario). En Informes se REVISA (qué etapas de las formas de pago ya pasaron y todavía no tienen factura ni orden de compra) y en Administración, además,
 // se GENERA la orden de compra o la factura de esa etapa (abre el borrador ya lleno; no se guarda hasta «Guardar cambios»). Se revisan todos los procesos que tienen etapas sin cobrar. Es una pista con su evidencia:
@@ -36,6 +36,17 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
 
   const pendientes = useMemo(() => etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto }), [formasPago, facturas, ordenesCompra, procesos]);
   const conProceso = pendientes.filter(x => x.proceso);
+  // Etapas con orden de compra y todavía sin factura (plata autorizada que falta facturar) y selector de vista.
+  const sinFacturar = useMemo(() => etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto }), [formasPago, facturas, ordenesCompra, procesos]);
+  const [vistaCobro, setVistaCobro] = useState('porCobrar');   // 'porCobrar' | 'sinFacturar'
+  const salariosDe = lista => lista.reduce((s, x) => s + (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0), 0);
+  const fmtSalarios = n => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+  const selectorVista = (
+    <div className="rama-chips" role="group" aria-label="Qué etapas ver" style={{ margin: '4px 0 12px' }}>
+      <button type="button" className={'rama-chip' + (vistaCobro === 'porCobrar' ? ' activo' : '')} aria-pressed={vistaCobro === 'porCobrar'} onClick={() => setVistaCobro('porCobrar')} title="Etapas que ya pasaron (o pueden haber pasado) y todavía no tienen ni orden de compra ni factura">Por cobrar <span>{pendientes.length}</span></button>
+      <button type="button" className={'rama-chip' + (vistaCobro === 'sinFacturar' ? ' activo' : '')} aria-pressed={vistaCobro === 'sinFacturar'} onClick={() => setVistaCobro('sinFacturar')} title="Ya tienen orden de compra pero todavía no se ha hecho la factura: es plata autorizada que falta facturar">Con orden de compra, falta facturar <span>{sinFacturar.length}</span></button>
+    </div>
+  );
   const deMensuales = useMemo(() => etapasDeContratosMensuales(formasPago), [formasPago]);
 
   // Resultado de cada etapa a partir de lo recordado (sin consultar nada). Las que no tienen proceso o no se detectan solas se calculan directo.
@@ -181,9 +192,40 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const cuenta = k => (resultados ? Object.values(resultados).filter(r => k === 'manual' ? (r.estado === 'manual' || r.estado === 'sin-proceso') : r.estado === k).length : 0);
   const CHIPS = [['pasadas', 'Ya pasaron (por cobrar)', 'pasada'], ['sin', 'Sin evidencia todavía', 'sin-evidencia'], ['manual', 'Para revisar a mano', 'manual'], ['todas', 'Todas', null]];
 
+  if(vistaCobro === 'sinFacturar'){
+    const dias = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
+    const filas = sinFacturar.map(x => ({ x, fecha: fechaFromPartes(x.orden.Dia, x.orden.Mes, x.orden.Anio) })).map(o => ({ ...o, dias: dias(o.fecha) })).sort((a, b) => (b.dias == null ? -1 : b.dias) - (a.dias == null ? -1 : a.dias));
+    const masVieja = filas.map(o => o.dias).filter(d => d != null).sort((a, b) => b - a)[0];
+    return (
+      <div className="panel">
+        <div className="panel-head"><h3>Etapas por cobrar</h3></div>
+        {selectorVista}
+        <p className="save-hint" style={{ margin: '0 0 12px' }}>Etapas que <strong>ya tienen orden de compra</strong> pero <strong>todavía no tienen factura</strong>: es plata ya autorizada que falta facturar. Se cruzan la forma de pago, las órdenes de compra y las facturas por contrato y etapa.</p>
+        <div className="cob-tarjetas" aria-label="Resumen de lo que falta facturar">
+          <div className="cob-tarjeta"><strong>{fmtSalarios(salariosDe(sinFacturar))}</strong><span>salarios mínimos con orden de compra y sin factura</span><em>{sinFacturar.length} {sinFacturar.length === 1 ? 'etapa' : 'etapas'}</em></div>
+          <div className={'cob-tarjeta' + (masVieja > 60 ? ' cob-tarjeta--rojo' : masVieja > 20 ? ' cob-tarjeta--amarillo' : '')}><strong>{masVieja == null ? '—' : masVieja + ' d'}</strong><span>la orden de compra más antigua sin facturar</span></div>
+        </div>
+        {filas.length === 0 ? <div className="empty-state empty-state-compact">Todas las etapas con orden de compra ya tienen factura.</div> : (
+          <div className="table-wrap"><table className="rama-tabla"><thead><tr><th>Proceso</th><th>Contrato</th><th>Etapa</th><th className="rama-num">Salarios</th><th>Orden de compra</th><th></th></tr></thead>
+            <tbody>{filas.map(({ x, fecha, dias: d }) => (
+              <tr key={x.clave}>
+                <td>{x.proceso ? <button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button> : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
+                <td className="rama-nota">{x.fp.Contrato || '(sin número de contrato)'}</td>
+                <td><button type="button" className="celda-enlace" onClick={() => onAbrirFormaPago?.(x.fp.id)} title="Abrir la forma de pago de este contrato"><strong>{etiquetaEtapa(x.etapa)}</strong></button></td>
+                <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : '—'}</td>
+                <td><strong>{ordenCompraNumero(x.orden)}</strong>{fecha ? <><br /><span className="rama-res-suave">del {dma(fecha)}{d != null ? ' · hace ' + d + (d === 1 ? ' día' : ' días') : ''}</span></> : null}</td>
+                <td className="rama-acc">{admin && canWrite && x.proceso && <button type="button" className="rama-btn rama-btn--crear" onClick={() => generar(x, 'factura')} title="Abre el borrador de la factura de esta etapa; no guarda nada hasta «Guardar cambios»">Crear factura</button>}</td>
+              </tr>
+            ))}</tbody></table></div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="panel">
       <div className="panel-head"><h3>Etapas por cobrar</h3></div>
+      {selectorVista}
       <p className="save-hint" style={{ margin: '0 0 12px' }}>
         Revisa las <strong>formas de pago</strong>: toma cada etapa que todavía <strong>no tiene factura ni orden de compra</strong> y mira en el proceso (actuaciones de la Rama, Histórico y, para la entrega del poder, el correo del cliente) si esa etapa <strong>ya pasó</strong>.
         {admin ? ' Desde aquí se abre el borrador de la orden de compra o de la factura. ' : ' La orden de compra o la factura se generan en Administración → Etapas por cobrar. '}
@@ -256,6 +298,12 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                       {(r.estado === 'manual') && <><span className="badge badge-gris">A mano</span><br /><span className="rama-res-suave">Esta etapa no se puede detectar sola.</span></>}
                       {r.estado === 'sin-proceso' && <span className="badge badge-gris">Sin proceso</span>}
                       {(() => { const v = validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; return v ? <div style={{ marginTop: 6 }}><span className="badge badge-verde">Validada por {v.certificadoPor || 'el abogado'}</span><br /><span className="rama-res-suave">{String(v.fecha || '').split('-').reverse().join('-')} · pieza: {v.pieza && v.pieza.webUrl ? <a href={v.pieza.webUrl} target="_blank" rel="noopener noreferrer">{v.pieza.nombre}</a> : (v.pieza && v.pieza.nombre)}</span></div> : null; })()}
+                      {(() => {
+                        if(!x.proceso) return null;
+                        const texto = 'Solicitar orden de compra del proceso ' + (x.proceso.Radicado || '') + ' por la etapa ' + etiquetaEtapa(x.etapa);
+                        const pe = (pendientesDelPortal || []).filter(q => q.Pendiente === texto).sort((a, b) => (a.Estado === 'Terminado' ? 1 : 0) - (b.Estado === 'Terminado' ? 1 : 0))[0];
+                        return pe ? <div style={{ marginTop: 6 }}><span className={'badge ' + (pe.Estado === 'Terminado' ? 'badge-verde' : 'badge-naranja')}>{pe.Estado === 'Terminado' ? 'Orden pedida y atendida' : 'Orden pedida (pendiente vigente)'}</span></div> : null;
+                      })()}
                     </td>
                     <td className="rama-acc">
                       {canWrite && x.proceso && <button type="button" className="rama-btn rama-btn--hist" onClick={() => setValidando({ item: x, resultado: r })} title="Busque en la carpeta del proceso la pieza que demuestra la etapa, certifique que ya pasó y cree el pendiente de solicitar la orden de compra">{validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] ? 'Volver a validar' : 'Validar la etapa'}</button>}

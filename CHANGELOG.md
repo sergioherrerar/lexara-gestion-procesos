@@ -2,6 +2,11 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (283)
+- **Etapas por cobrar: ver en qué punto va cada cobro** — dos vistas nuevas en la pestaña (Informes y Administración):
+  - **«Con orden de compra, falta facturar»:** las etapas que **ya tienen orden de compra pero todavía no factura** (plata ya autorizada que falta facturar), con los **salarios mínimos** pendientes, el número y la fecha de la orden con los **días que lleva sin facturarse** (amarillo desde 20, rojo desde 60) y, en Administración, el botón **«Crear factura»** que abre el borrador. Se cruzan la forma de pago, las órdenes de compra y las facturas por contrato y etapa; si una etapa tiene varias órdenes se toma la más reciente.
+  - **«Por cobrar»** (la de siempre) ahora marca en cada etapa si ya se pidió la orden de compra: **«Orden pedida (pendiente vigente)»** o **«Orden pedida y atendida»**, a partir del pendiente que se crea al validar la etapa.
+
 ## 2026-12-01 (282)
 - **CORRECCIÓN IMPORTANTE: Administración → Etapas por cobrar se caía con «Algo salió mal»** (`pendientes is not defined`). La vista de Administración usaba la lista de pendientes sin recibirla. Venía así desde que se publicó esa pestaña; ya se le pasa y abre bien. (En Informes → Etapas por cobrar no pasaba.)
 - **Etapas por cobrar: revisión automática y recordada, salario mínimo por año y resumen en pesos:**

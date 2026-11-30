@@ -122,3 +122,27 @@ export function smmlvDelAnio(parametros, anio){
   if(SMMLV_PREDETERMINADO[anio]) return { valor: SMMLV_PREDETERMINADO[anio], origen: 'predeterminado' };
   return { valor: 0, origen: null };
 }
+
+/**
+ * Etapas que ya tienen ORDEN DE COMPRA pero todavía NO factura (2026-12-01): es plata ya autorizada que falta facturar. Mismas reglas de coincidencia que etapasSinCobrar (mismo contrato y etapa).
+ * → [{ clave, fp, n, etapa, salarios, proceso, orden }] (orden = la más reciente de esa etapa).
+ */
+export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto }){
+  const salida = [];
+  (formasPago || []).forEach(fp => {
+    if(esContratoMensual(fp.Contrato)) return;
+    const proceso = (procesos || []).find(p => mismoContrato(p.NumeroContrato, fp.Contrato)) || null;
+    [1, 2, 3, 4, 5, 6].forEach(n => {
+      const etapa = String(fp['Pago' + n] || '').trim();
+      if(!etapa) return;
+      if(String(fp['FacturaPago' + n] || '').trim()) return;
+      if((facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && norm(f.EtapaContrato) === norm(etapa))) return;
+      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && norm(o.EtapaContrato) === norm(etapa));
+      if(!ordenes.length) return;
+      const orden = ordenes.slice().sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))[0];
+      const salarios = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
+      salida.push({ clave: String(fp.id) + ':' + n, fp, n, etapa, salarios, proceso, orden });
+    });
+  });
+  return salida;
+}
