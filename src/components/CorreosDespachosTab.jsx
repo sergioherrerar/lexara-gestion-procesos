@@ -55,6 +55,12 @@ function isoBogota(iso){
   try{ const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); return p; }catch(e){ return String(iso || '').slice(0, 10); }
 }
 
+// Avisos que SharePoint Online envía de nuestras propias listas (Audiencias y Términos): «39 está 1 días desde Fecha Audiencia», «Fulano actualizó un elemento en Audiencia»…
+// Como esas audiencias y términos ya los creamos nosotros, no hace falta verlos entre los correos de despachos (pedido del usuario, 2026-11-30).
+function esAlertaDeSharePoint(m){
+  return /sharepoint ?online|sharepointonline|no-?reply@sharepoint/i.test(String((m && m.remitente) || '') + ' ' + String((m && m.remitenteNombre) || ''));
+}
+
 export default function CorreosDespachosTab({ procesos, liveMode, notify, canWrite, tiposAccion, colaboradores, audiencias, terminos, onCrearAudiencia, onCrearTermino, onCreateTipoTermino }){
   const [buzon, setBuzon] = useState(CORREO_GERENCIA_ACCESO || 'gerencia@lexaraabogados.com');
   const [desde, setDesde] = useState(hoyMenos(7));
@@ -85,14 +91,15 @@ export default function CorreosDespachosTab({ procesos, liveMode, notify, canWri
           }
         })();
       }
-      notify?.(liveMode ? `Se leyeron ${lista.length} correos de ${buzon} (solo lectura).` : 'Modo demo: correos de ejemplo (no hay buzón real).', 'success');
+      const nAlertas = lista.filter(esAlertaDeSharePoint).length;
+      notify?.(liveMode ? `Se leyeron ${lista.length - nAlertas} correos de ${buzon} (solo lectura)${nAlertas ? ' · se dejaron por fuera ' + nAlertas + ' avisos de SharePoint de nuestras propias Audiencias y Términos' : ''}.` : 'Modo demo: correos de ejemplo (no hay buzón real).', 'success');
     }catch(err){
       console.error(err);
       setError(mensajeError(err));
     }finally{ setCargando(false); }
   }
 
-  const filas = useMemo(() => (mensajes || []).map(m => {
+  const filas = useMemo(() => (mensajes || []).filter(m => !esAlertaDeSharePoint(m)).map(m => {
     const completo = m.resumen + ' ' + (cuerpos[m.id] || '');
     const texto = m.asunto + ' ' + completo;
     const rad = radicadosEnTexto(texto);

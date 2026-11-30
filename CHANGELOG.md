@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-11-30 (260)
+- **Correo de despachos: ya no muestra los avisos de SharePoint de nuestras propias Audiencias y Términos** — pedido del usuario. Los correos de «SharePoint Online» («39 está 1 días desde Fecha Audiencia», «Fulano actualizó un elemento en Audiencia»…) salen de nuestras propias listas, y esas audiencias ya las creamos nosotros, así que se dejan por fuera de todas las vistas y de los conteos. Al leer el buzón el aviso dice cuántos se dejaron por fuera. No se borra ni se cambia nada del correo.
+
 ## 2026-11-30 (259)
 - **Rama Judicial: botón «Guardar en Digitales» en cada actuación** — pedido del usuario. En cada renglón (autos, memoriales, oficios… cualquier actuación) se elige el archivo y se guarda en la subcarpeta **Digitales** de la carpeta del proceso en SharePoint, con el nombre **«AAAA-MM-DD Nombre de la actuación.ext»** (la fecha primero para que la carpeta quede en orden). Usa la misma búsqueda de carpeta por número corto; si el proceso no tiene la subcarpeta de Digitales (cualquier variante de «4 .Digitales» / «4. Digitales») la crea. **Nunca reemplaza** un archivo: si ya existe uno con ese nombre, avisa y no lo toca. El archivo lo elige quien guarda (se baja de SAMAI o del Drive de RDL con los botones de al lado): ni SAMAI ni el Drive de RDL dejan bajarlo desde el portal sin su sesión.
 
