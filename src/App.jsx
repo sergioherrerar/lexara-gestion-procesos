@@ -121,6 +121,9 @@ export default function App(){
       <div className="main">
         <Topbar
           config={app.config}
+          formasPago={app.formasPago}
+          facturas={app.facturas}
+          ordenesCompra={app.ordenesCompra}
           ramaDisponible={app.liveMode && !!nombreRama && !!app.config?.RAMA_JUDICIAL_URL}
           novedadesRama={rama.novedades}
           revisandoRama={rama.revisando}

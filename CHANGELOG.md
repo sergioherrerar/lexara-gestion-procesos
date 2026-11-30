@@ -2,6 +2,12 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (284)
+- **Campana: avisos de Etapas por cobrar** — nuevo tipo **«Cobro»** en la campana:
+  - **«Validar etapa»:** una etapa que la última revisión encontró **ya pasada** y que aún no se ha validado. Le llega al **abogado del proceso** (Abogado encargado o Apoderado); el Administrador/Jefe la ve en «Todo el equipo». Naranja, y roja si pasó hace más de 30 días.
+  - **«Orden sin facturar»:** una orden de compra que lleva **más de 20 días sin factura** (roja desde 60). Le llega a **Soporte** y al Administrador/Jefe en «Todo el equipo».
+  - Se apoyan en lo que ya guarda la pestaña (la última revisión, que se renueva sola al abrirla, y las validaciones del abogado): si nadie ha abierto Etapas por cobrar todavía, los avisos de «Validar etapa» no salen. Desaparecen solos cuando la etapa se valida o se factura, y tienen el botón **«Atendido»** (7 días, para todo el equipo; `ADMINISTRACION/Cobros/avisos-atendidos.json`).
+
 ## 2026-12-01 (283)
 - **Etapas por cobrar: ver en qué punto va cada cobro** — dos vistas nuevas en la pestaña (Informes y Administración):
   - **«Con orden de compra, falta facturar»:** las etapas que **ya tienen orden de compra pero todavía no factura** (plata ya autorizada que falta facturar), con los **salarios mínimos** pendientes, el número y la fecha de la orden con los **días que lleva sin facturarse** (amarillo desde 20, rojo desde 60) y, en Administración, el botón **«Crear factura»** que abre el borrador. Se cruzan la forma de pago, las órdenes de compra y las facturas por contrato y etapa; si una etapa tiene varias órdenes se toma la más reciente.

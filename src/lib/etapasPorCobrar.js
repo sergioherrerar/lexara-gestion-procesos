@@ -146,3 +146,39 @@ export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, 
   });
   return salida;
 }
+
+// Avisos de la campana (2026-12-01): lo de «Etapas por cobrar» que pide acción. Funciones puras; la lectura de lo guardado la hace useAlertasCobros.
+const diasDesdeISO = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
+/**
+ * Filas para la campana:
+ *  · «Validar etapa»: etapas que la última revisión encontró ya pasadas y que aún no se han validado → para el abogado del proceso (Abogado encargado o Apoderado).
+ *  · «Orden sin facturar»: órdenes de compra que llevan más de 20 días sin factura → para Administración (responsable «Soporte»).
+ * pendientes = etapasSinCobrar(...); sinFacturar = etapasConOrdenSinFactura(...); cache = lo guardado de la última revisión; validaciones = las certificaciones del abogado.
+ */
+export function filasDeCobros({ cache, validaciones, pendientes, sinFacturar, claveValidacion, etiquetaEtapa, fechaOrden, hoyISO }){
+  const filas = [];
+  (pendientes || []).forEach(x => {
+    if(!x.proceso) return;
+    const e = cache && cache.procesos && cache.procesos[String(x.proceso.id)] && cache.procesos[String(x.proceso.id)].etapas[x.clave];
+    if(!e || e.etapa !== x.etapa || !e.res || e.res.estado !== 'pasada') return;
+    if(validaciones && validaciones[claveValidacion(x.fp.Contrato, x.etapa)]) return;
+    const fe = (e.res.evidencia && e.res.evidencia.fecha) || '';
+    const d = diasDesdeISO(fe);
+    filas.push({
+      clave: 'cobros|validar|' + x.clave, tipo: 'cobros', fecha: fe || hoyISO, hora: '', radicado: x.proceso.Radicado || '', cliente: x.proceso.Cliente || '',
+      responsable: x.proceso.AbogadoEncargado || x.proceso.Apoderado || '', vencido: d != null && d > 60, color: d != null && d > 30 ? 'rojo' : 'naranja', etiqueta: 'Validar etapa',
+      texto: 'La etapa «' + etiquetaEtapa(x.etapa) + '» ya pasó' + (e.res.nombre ? ' (' + e.res.nombre + ')' : '') + ': hay que validarla con la pieza que la demuestra para pedir la orden de compra.',
+    });
+  });
+  (sinFacturar || []).forEach(x => {
+    const fo = fechaOrden ? fechaOrden(x) : '';
+    const d = diasDesdeISO(fo);
+    if(d == null || d <= 20) return;
+    filas.push({
+      clave: 'cobros|factura|' + x.clave, tipo: 'cobros', fecha: fo, hora: '', radicado: (x.proceso && x.proceso.Radicado) || '', cliente: (x.proceso && x.proceso.Cliente) || '',
+      responsable: 'Soporte', vencido: d > 60, color: d > 60 ? 'rojo' : 'naranja', etiqueta: 'Orden sin facturar',
+      texto: 'La orden de compra de la etapa «' + etiquetaEtapa(x.etapa) + '» (contrato ' + (x.fp.Contrato || '—') + ') lleva ' + d + ' días sin factura.',
+    });
+  });
+  return filas.sort((a, b) => (a.color === b.color ? String(a.fecha).localeCompare(String(b.fecha)) : a.color === 'rojo' ? -1 : 1));
+}
