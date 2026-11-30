@@ -3,6 +3,9 @@ import { construirCorreoSolicitudAcceso, CORREO_GERENCIA_ACCESO, CATEGORIA_SOLIC
 import { getAccount, crearBorradorConImagenesInline, firmaComoImagenInline } from '../lib/graph';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { stripHtml } from '../lib/graph';
+import { carpetaRDLDe } from '../lib/enlacesAuto';
+import { guardarPiezaEnDigitales } from '../lib/graph';
+import { RUTAS_CARPETAS_ENTIDAD } from '../config';
 import { colorCuentaRegresiva, etiquetaCuentaRegresiva } from '../lib/audienciasTerminos';
 import { detectarAccesoSamai, CATEGORIAS, clasificarActuacion, resumenDeActuaciones, audienciaDeActuacion, terminoDeActuacion, datosParaTermino, audienciaRegistrada, terminoRegistrado, hoyISO } from '../lib/ramaResumen';
 import { FormularioNuevo } from './AudienciasTerminosTab';
@@ -170,8 +173,9 @@ export function ModalCrearDesdeRama({ crear, proceso, tiposAccion, colaboradores
   );
 }
 
-function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audiencias, terminos, puedeCrear, onCrear }){
+function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audiencias, terminos, puedeCrear, onCrear, samaiUrl, onDriveRDL, cargandoDrive, onGuardarPieza, guardandoPieza }){
   const [abierta, setAbierta] = useState(false);
+  const inputPieza = useRef(null);
   const cl = clasificarActuacion(act);
   const catInfo = CATEGORIAS.find(c => c.id === cl.categoria);
   const au = puedeCrear ? audienciaDeActuacion(act, hoy) : null;
@@ -195,6 +199,14 @@ function FilaActuacion({ act, nuevo, enHistorico, canWrite, onAgregar, hoy, audi
       <td className="rama-term">{fechaDMA(act.fechaFinal) || ''}</td>
       <td className="rama-term">{fechaDMA(act.registro) || ''}</td>
       <td className="rama-acc">
+        {samaiUrl && <button type="button" className="rama-btn rama-btn--exp" onClick={() => abrirEnSamai(samaiUrl)} title="Abre el expediente digital en SAMAI, donde está el auto de esta actuación (depende de su acceso a SAMAI)"><Ico n="externo" />Auto en SAMAI</button>}
+        {onDriveRDL && <button type="button" className="rama-btn rama-btn--exp" onClick={() => onDriveRDL(act)} disabled={cargandoDrive} title="Abre la carpeta de este proceso en el Drive de RDL (el enlace sale de sus informes diarios) para ver el mismo auto y corroborar"><Ico n="carpeta" />{cargandoDrive ? 'Buscando…' : 'Auto en Drive de RDL'}</button>}
+        {canWrite && onGuardarPieza && (
+          <>
+            <input type="file" ref={inputPieza} style={{ display: 'none' }} onChange={e => { const a = e.target.files && e.target.files[0]; e.target.value = ''; if(a) onGuardarPieza(act, a); }} />
+            <button type="button" className="rama-btn rama-btn--exp" onClick={() => inputPieza.current && inputPieza.current.click()} disabled={guardandoPieza} title="Elija el archivo de esta actuación (el auto, el memorial…) y se guarda en la carpeta Digitales del proceso en SharePoint con el nombre «fecha + nombre de la actuación»"><Ico n="carpeta" />{guardandoPieza ? 'Guardando…' : 'Guardar en Digitales'}</button>
+          </>
+        )}
         {canWrite && !enHistorico && <button type="button" className="rama-btn rama-btn--hist" onClick={() => onAgregar(act)} title="Agrega este renglón al final del Histórico y lo pone también en Estado y Fecha Estado"><Ico n="historico" />Al Histórico</button>}
         {au && !audienciaRegistrada(au, audiencias) && <button type="button" className="rama-btn rama-btn--crear" onClick={() => onCrear('audiencias', act, au)} title="Abre el formulario de Audiencias con la fecha y hora de esta actuación; no guarda hasta «Agregar»"><Ico n="mas" />Crear audiencia</button>}
         {term && !terminoRegistrado(term, terminos) && <button type="button" className="rama-btn rama-btn--crear" onClick={() => onCrear('terminos', act, term)} title="Abre el formulario de Términos con la fecha de esta actuación y los días hábiles hasta el vencimiento que marca la Rama; no guarda hasta «Agregar»"><Ico n="mas" />Crear término</button>}
@@ -236,6 +248,34 @@ function BotonAccesoCorreo({ rad, despacho, onSolicitarAcceso, solicitando }){
 export default function RamaJudicialTab({ proceso, historico, estadoActual, fechaEstado, canWrite, config, notify, onAgregarAlHistorico, onActualizar, onRamaVista, tiposAccion, colaboradores, audiencias, terminos, onCrearAudiencia, onCrearTermino, onCreateTipoTermino }){
   const hoy = hoyISO();
   const [filtroCat, setFiltroCat] = useState('todas');   // 'todas' | 'importantes' | id de categoría
+  const [cargandoDrive, setCargandoDrive] = useState(false);
+  const [guardandoPieza, setGuardandoPieza] = useState(false);
+  // «Guardar en Digitales»: sube el archivo de una actuación a la carpeta Digitales del proceso en SharePoint, como «AAAA-MM-DD Nombre de la actuación.ext».
+  async function guardarPieza(act, archivo){
+    if(!getAccount()){ notify?.('Guardar en SharePoint requiere iniciar sesión con Microsoft; en el modo demo no hay carpeta.', 'info'); return; }
+    setGuardandoPieza(true);
+    try{
+      const r = await guardarPiezaEnDigitales(config, RUTAS_CARPETAS_ENTIDAD, proceso, { fechaISO: String(act.fecha || '').slice(0, 10), nombrePieza: act.actuacion, archivo });
+      notify?.(r.yaExistia ? '«' + r.nombre + '» ya estaba guardado en ' + r.carpeta + '; no se tocó.' : '✓ Guardado en ' + r.carpeta + ' del proceso: «' + r.nombre + '».', r.yaExistia ? 'info' : 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo guardar en Digitales: ' + (err && err.message ? err.message : err), 'error'); }
+    finally{ setGuardandoPieza(false); }
+  }
+  // «Auto en Drive de RDL»: la carpeta del proceso en el Drive de RDL (de sus informes diarios) para ver el mismo auto que en SAMAI.
+  async function abrirDriveRDL(rad, act){
+    const c21 = String(rad || '').replace(/\D/g, '').slice(0, 21);
+    if(c21.length < 21){ notify?.('Este proceso no tiene un número completo de 23 dígitos para buscar la carpeta de RDL.', 'info'); return; }
+    if(!getAccount()){ notify?.('La carpeta de RDL se busca en los informes del correo de Gerencia; en el modo demo no hay buzón.', 'info'); return; }
+    setCargandoDrive(true);
+    try{
+      const e = await carpetaRDLDe(c21);
+      if(!e || !e.drive){ notify?.('RDL no ha incluido este proceso en sus informes de los últimos 120 días, así que no tengo el enlace de su carpeta. Pruebe con SAMAI o pídasela a RDL.', 'info'); return; }
+      const dia = String(act.fecha || '').slice(0, 10);
+      const reportada = (e.fechas || []).includes(dia);
+      window.open(e.drive, '_blank', 'noopener,noreferrer');
+      notify?.(reportada ? 'Abrí la carpeta de RDL de este proceso. RDL sí reportó la actuación del ' + fechaDMA(dia) + ': busque el auto de esa fecha.' : 'Abrí la carpeta de RDL de este proceso. OJO: RDL no reportó una actuación con fecha ' + fechaDMA(dia) + ' (' + (e.fechas || []).length + ' fechas reportadas); revise que el auto sea el mismo.', reportada ? 'success' : 'info');
+    }catch(err){ console.error(err); notify?.('No se pudo buscar la carpeta de RDL: ' + (err && err.message ? err.message : err), 'error'); }
+    finally{ setCargandoDrive(false); }
+  }
   const [accesoSamai, setAccesoSamai] = useState(null);   // { rad, despacho }: ventana «Solicitar acceso en SAMAI»
   const [crear, setCrear] = useState(null);   // { tipo, act, inicial, finaliza }: ventana de crear audiencia/término desde una actuación
   const puedeCrear = !!(canWrite && onCrearAudiencia && onCrearTermino);
@@ -538,6 +578,7 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
                                 key={a.consecutivo + '-' + a.fecha} act={a} canWrite={canWrite}
                                 nuevo={idsNuevas.has(a.consecutivo)} enHistorico={yaEstaEnHistorico(a, historico)}
                                 onAgregar={agregarUno}
+                                samaiUrl={(urlsSamai(radSel, p.despacho) || {}).expediente || ''} onDriveRDL={a2 => abrirDriveRDL(radSel, a2)} cargandoDrive={cargandoDrive} onGuardarPieza={guardarPieza} guardandoPieza={guardandoPieza}
                                 hoy={hoy} audiencias={audiencias || []} terminos={terminos || []} puedeCrear={puedeCrear} onCrear={abrirCrear}
                               />
                             ))}

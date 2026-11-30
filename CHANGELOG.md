@@ -2,6 +2,15 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-11-30 (259)
+- **Rama Judicial: botón «Guardar en Digitales» en cada actuación** — pedido del usuario. En cada renglón (autos, memoriales, oficios… cualquier actuación) se elige el archivo y se guarda en la subcarpeta **Digitales** de la carpeta del proceso en SharePoint, con el nombre **«AAAA-MM-DD Nombre de la actuación.ext»** (la fecha primero para que la carpeta quede en orden). Usa la misma búsqueda de carpeta por número corto; si el proceso no tiene la subcarpeta de Digitales (cualquier variante de «4 .Digitales» / «4. Digitales») la crea. **Nunca reemplaza** un archivo: si ya existe uno con ese nombre, avisa y no lo toca. El archivo lo elige quien guarda (se baja de SAMAI o del Drive de RDL con los botones de al lado): ni SAMAI ni el Drive de RDL dejan bajarlo desde el portal sin su sesión.
+
+## 2026-11-30 (258)
+- **Rama Judicial: dos botones por actuación para llegar al auto y corroborar que es el mismo** — pedido del usuario. La Rama solo entrega el nombre y la anotación de la actuación, no el archivo; el auto está en SAMAI y en el Drive de RDL:
+  - **«Auto en SAMAI»** (solo procesos de lo contencioso administrativo): abre el expediente digital del proceso en SAMAI (lo que se ve depende del acceso a SAMAI).
+  - **«Auto en Drive de RDL»**: abre la carpeta del proceso en el Drive de RDL; el enlace sale de sus informes diarios (buzón de Gerencia, últimos 120 días; una sola lectura trae las carpetas de todos los procesos y se recuerdan en el navegador 6 horas). Al abrirla avisa si **RDL sí reportó una actuación con esa misma fecha** (para corroborar que el auto es el mismo) o si no.
+  - Sin resumen de IA del auto: solo enlaces. En modo demo el botón de RDL avisa que no hay buzón.
+
 ## 2026-11-30 (257)
 - **Corrección: error «onAsignarPagosGerencia is not defined» en Administración → Egresos → Gastos → Pagos por realizar** — al abrir «Realizar pago del mes» la pantalla se caía con «Algo salió mal». Faltaba pasarle la función que avisa a Gerencia a la lista de Gastos; ya se le pasa y el modal abre bien.
 

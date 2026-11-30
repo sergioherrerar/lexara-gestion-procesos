@@ -4118,6 +4118,38 @@ export async function asegurarCarpetaDelProceso(config, rutasEntidad, proceso, o
   return { status: 'creada', ruta: ruta + '/' + numero, webUrl: carpeta.webUrl, entidadCreada, subcarpetas, yaTeniaCarpeta: !carpeta.creada, copia };
 }
 
+// Guarda una pieza procesal (el auto, un memorial…) en la subcarpeta de DIGITALES de la carpeta del proceso en SharePoint (2026-11-30, pedido del usuario): se llama «AAAA-MM-DD Nombre de la pieza.ext»
+// (la fecha primero, para que la carpeta quede en orden cronológico). Usa la carpeta que ya resuelve buscarCarpetaDelProceso; si el proceso no tiene la subcarpeta de Digitales (con cualquier variante de
+// «4 .Digitales» / «4. Digitales»), la crea con el nombre estándar. NUNCA reemplaza un archivo: si ya existe uno con ese nombre, no lo toca y avisa.
+// → { nombre, webUrl, carpeta, yaExistia }
+export async function guardarPiezaEnDigitales(config, rutasEntidad, proceso, { fechaISO, nombrePieza, archivo }){
+  if(!archivo) throw new Error('Falta el archivo.');
+  const enc = await buscarCarpetaDelProceso(config, rutasEntidad, proceso);
+  if(enc.status === 'sin-ruta') throw new Error('Este proceso no tiene una carpeta de Entidad configurada (Procesos / ' + (proceso && proceso.Entidad || '—') + ').');
+  if(enc.status === 'sin-numero') throw new Error('El proceso no tiene número corto para ubicar su carpeta.');
+  if(enc.status !== 'ok') throw new Error('No encontré la carpeta de este proceso en SharePoint (búsqueda por número corto). Vincule primero la carpeta en Datos generales.');
+  const driveId = enc.driveId;
+  const hijos = await listarHijos(driveId, enc.itemId);
+  let digitales = hijos.find(h => h.folder && /^4\s*[.\-]?\s*digitales?$/i.test(String(h.name || '').trim()));
+  if(!digitales){
+    const nueva = await asegurarCarpetaConInfo(driveId, enc.itemId, SUBCARPETAS_PROCESO_NUEVO[SUBCARPETAS_PROCESO_NUEVO.length - 1]);
+    digitales = { id: nueva.id, name: SUBCARPETAS_PROCESO_NUEVO[SUBCARPETAS_PROCESO_NUEVO.length - 1], webUrl: nueva.webUrl };
+  }
+  const m = /\.([A-Za-z0-9]{1,6})$/.exec(String(archivo.name || ''));
+  const ext = m ? '.' + m[1].toLowerCase() : '';
+  const f = /^\d{4}-\d{2}-\d{2}/.test(String(fechaISO || '')) ? String(fechaISO).slice(0, 10) : '';
+  const base = nombreArchivoSeguroOneDrive([f, String(nombrePieza || '').replace(/\.[A-Za-z0-9]{1,6}$/, '')].filter(Boolean).join(' ')).slice(0, 150) || 'Pieza procesal';
+  const nombre = base + ext;
+  const existentes = await listarHijos(driveId, digitales.id);
+  const igual = existentes.find(h => h.file && String(h.name).toLowerCase() === nombre.toLowerCase());
+  if(igual) return { nombre, webUrl: igual.webUrl || '', carpeta: digitales.name, yaExistia: true };
+  const res = await subirContenido(driveId, digitales.id, nombre, archivo, archivo.type || 'application/octet-stream', 'fail');
+  if(res.status === 409) return { nombre, webUrl: '', carpeta: digitales.name, yaExistia: true };
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar el archivo: ' + (await res.text()).substring(0, 200));
+  const item = await res.json();
+  return { nombre, webUrl: item.webUrl || '', carpeta: digitales.name, yaExistia: false };
+}
+
 // Lista TODOS los hijos (archivos y carpetas) de un ítem ya resuelto por id
 // — a diferencia de listarSubcarpetas (que filtra solo carpetas y busca por
 // ruta), esto busca por id y no descarta archivos, porque "Contrato" o
