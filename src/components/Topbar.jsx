@@ -55,6 +55,7 @@ function BotonCalendarioTopbar({ audiencias, terminos, pendientes, procesos, tip
             onListarOtrosEventosDelMes={onListarOtrosEventosDelMes}
             onCrearAudiencia={onCrearAudiencia} onCrearTermino={onCrearTermino} onCreateTipoTermino={onCreateTipoTermino}
             onCrearPendiente={onCrearPendiente} canWrite={canWrite} notify={notify}
+            onCerrar={() => setAbierto(false)}
           />
         </div>
       )}

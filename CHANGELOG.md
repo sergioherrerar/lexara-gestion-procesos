@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (268)
+- **Calendario: botones de maximizar y cerrar, y vista a pantalla completa** — pedido del usuario, para poder leer todas las actuaciones. En el encabezado del calendario (arriba a la derecha) hay ahora **«⛶» maximizar** y **«✕» cerrar**. Al maximizar, el mismo calendario ocupa toda la pantalla y cada casilla muestra **escrito** lo de ese día: festivo, audiencias, términos, pendientes y otros eventos (con su radicado y descripción), cada uno con el color de su tipo; el botón cambia a «❐» para volver al tamaño pequeño. Sigue pudiendo cambiar de mes, abrir un día y crear audiencias, términos, pendientes y otros eventos desde ahí. En celular se adapta al ancho.
+
 ## 2026-12-01 (267)
 - **Tipo de letra «Aptos»** en el Histórico, el Estado y las Observaciones (la letra de Word/Microsoft 365), como primera opción de la lista. Si el equipo no la tiene instalada, se ve con Calibri o Arial.
 

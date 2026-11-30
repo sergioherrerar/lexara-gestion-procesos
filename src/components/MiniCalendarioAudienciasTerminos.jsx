@@ -88,8 +88,11 @@ function fechaLarga(iso){
 export default function MiniCalendarioAudienciasTerminos({
   audiencias, terminos, pendientes, procesos, tiposAccion, colaboradores, liveMode,
   onCrearEventoPersonalizado, onListarOtrosEventosDelMes, onCrearAudiencia, onCrearTermino, onCreateTipoTermino, onCrearPendiente,
-  canWrite = true, notify,
+  canWrite = true, notify, onCerrar,
 }){
+  // Maximizar (2026-12-01, pedido del usuario: «botón de maximizar y cerrar ventana, para que a tamaño de pantalla completa pueda leer todas sus actuaciones»): el mismo calendario a pantalla completa,
+  // con lo de cada día escrito dentro de su casilla.
+  const [maximizado, setMaximizado] = useState(false);
   const hoy = new Date();
   const [cursor, setCursor] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() });
   // "Otros" del mes visible (2026-09-22) — se traen aparte (no vienen en
@@ -180,12 +183,14 @@ export default function MiniCalendarioAudienciasTerminos({
   const nombreFestivoDiaSeleccionado = diaSeleccionado ? nombresFestivos.get(diaSeleccionado) : null;
 
   return (
-    <div className="mini-calendario">
+    <div className={"mini-calendario" + (maximizado ? " mc-max" : "")}>
       <div className="mini-calendario-header">
         <img src={miniVerdeClaro} alt="" className="mini-calendario-logo" />
         <button type="button" onClick={() => cambiarMes(-1)} aria-label="Mes anterior">‹</button>
         <span>{MESES[cursor.mes]} {cursor.anio}</span>
         <button type="button" onClick={() => cambiarMes(1)} aria-label="Mes siguiente">›</button>
+        <button type="button" className="mc-btn-ventana" onClick={() => setMaximizado(v => !v)} aria-label={maximizado ? 'Volver al tamaño pequeño' : 'Maximizar el calendario'} title={maximizado ? 'Volver al tamaño pequeño' : 'Maximizar: ver todo a pantalla completa'}>{maximizado ? '❐' : '⛶'}</button>
+        {onCerrar && <button type="button" className="mc-btn-ventana" onClick={onCerrar} aria-label="Cerrar el calendario" title="Cerrar el calendario">✕</button>}
       </div>
       <div className="mini-calendario-leyenda">
         <span><span className="punto punto-audiencia" /> Audiencias</span>
@@ -271,7 +276,16 @@ export default function MiniCalendarioAudienciasTerminos({
               title={titulo || undefined}
             >
               <span className="numero">{d}</span>
-              {ev && (
+              {maximizado && (
+                <span className="mc-eventos">
+                  {esFestivo && <span className="mc-ev mc-ev--festivo">Festivo: {nombresFestivos.get(iso) || ''}</span>}
+                  {ev?.audiencias.map(a => <span key={'a' + a.id} className="mc-ev mc-ev--audiencia"><b>Audiencia</b> {a.proceso?.Radicado || '—'}{a.Descripcion ? ' — ' + a.Descripcion : ''}</span>)}
+                  {ev?.terminos.map(x => <span key={'t' + x.id} className="mc-ev mc-ev--termino"><b>Término</b> {x.proceso?.Radicado || '—'}{x.Descripcion ? ' — ' + x.Descripcion : ''}</span>)}
+                  {ev?.pendientes.map(p => <span key={'p' + p.id} className="mc-ev mc-ev--pendiente"><b>Pendiente</b> {p.Pendiente || '—'}{p.proceso?.Radicado ? ' (' + p.proceso.Radicado + ')' : ''}</span>)}
+                  {ev?.otros.map(o => <span key={'o' + o.id} className="mc-ev mc-ev--otro"><b>Otro</b> {o.hora ? o.hora + ' · ' : ''}{o.asunto || '—'}</span>)}
+                </span>
+              )}
+              {ev && !maximizado && (
                 <span className="puntos">
                   {ev.audiencias.length > 0 && <span className="punto punto-audiencia" />}
                   {ev.terminos.length > 0 && <span className="punto punto-termino" />}
