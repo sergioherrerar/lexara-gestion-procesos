@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ValidarEtapaModal from './ValidarEtapaModal';
 import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros, ordenCompraNumero, fechaFromPartes } from '../lib/graph';
 import { resumenesDeLote } from '../lib/novedadesRama';
+import { generarExcelEtapas } from '../lib/etapasPorCobrarExcel';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
 import { procesosDeCorreo } from '../lib/ramaResumen';
@@ -41,10 +42,26 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const [vistaCobro, setVistaCobro] = useState('porCobrar');   // 'porCobrar' | 'sinFacturar'
   const salariosDe = lista => lista.reduce((s, x) => s + (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0), 0);
   const fmtSalarios = n => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+  const [generandoExcel, setGenerandoExcel] = useState(false);
+  async function descargarExcel(){
+    setGenerandoExcel(true);
+    try{
+      // etapas con el pendiente «Solicitar orden de compra…» ya creado (orden pedida)
+      const pedidas = new Set(pendientes.filter(x => x.proceso && (pendientesDelPortal || []).some(q => q.Pendiente === 'Solicitar orden de compra del proceso ' + (x.proceso.Radicado || '') + ' por la etapa ' + etiquetaEtapa(x.etapa))).map(x => x.clave));
+      const d = new Date();
+      await generarExcelEtapas('Etapas por cobrar ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), {
+        pendientes, resultados, validaciones, sinFacturar, etiquetaEtapa, claveValidacion: claveValidacionCobro, numeroOrden: ordenCompraNumero,
+        fechaOrden: x => fechaFromPartes(x.orden.Dia, x.orden.Mes, x.orden.Anio), pedidas,
+      });
+      notify?.('Excel de Etapas por cobrar generado: resumen por cliente, etapas por cobrar y órdenes sin facturar.', 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo generar el Excel: ' + mensajeError(err), 'error'); }
+    finally{ setGenerandoExcel(false); }
+  }
   const selectorVista = (
     <div className="rama-chips" role="group" aria-label="Qué etapas ver" style={{ margin: '4px 0 12px' }}>
       <button type="button" className={'rama-chip' + (vistaCobro === 'porCobrar' ? ' activo' : '')} aria-pressed={vistaCobro === 'porCobrar'} onClick={() => setVistaCobro('porCobrar')} title="Etapas que ya pasaron (o pueden haber pasado) y todavía no tienen ni orden de compra ni factura">Por cobrar <span>{pendientes.length}</span></button>
       <button type="button" className={'rama-chip' + (vistaCobro === 'sinFacturar' ? ' activo' : '')} aria-pressed={vistaCobro === 'sinFacturar'} onClick={() => setVistaCobro('sinFacturar')} title="Ya tienen orden de compra pero todavía no se ha hecho la factura: es plata autorizada que falta facturar">Con orden de compra, falta facturar <span>{sinFacturar.length}</span></button>
+      <button type="button" className="rama-chip" onClick={descargarExcel} disabled={generandoExcel} title="Descarga un Excel con el resumen por cliente (salarios mínimos pendientes), las etapas por cobrar con su evidencia y validación, y las que tienen orden y falta facturar" style={{ marginLeft: 'auto' }}>{generandoExcel ? 'Generando…' : 'Excel'}</button>
     </div>
   );
   const deMensuales = useMemo(() => etapasDeContratosMensuales(formasPago), [formasPago]);

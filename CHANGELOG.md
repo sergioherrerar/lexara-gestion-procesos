@@ -2,6 +2,13 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (285)
+- **Etapas por cobrar: botón «Excel»** (junto al selector de vista, en Informes y en Administración). Descarga un Excel con tres hojas:
+  - **Resumen por cliente:** por cliente, cuántas etapas y **cuántos salarios mínimos** (cantidades, no pesos) ya pasaron, están sin factura ni orden, y tienen orden pero falta factura, con el total.
+  - **Por cobrar:** cada etapa con su proceso, cliente, contrato, salarios, lo que se encontró, la **evidencia** (origen, texto y fecha) y los **días desde que pasó**, quién la **validó** (fecha y pieza) y si la **orden de compra ya se pidió**.
+  - **Con orden, falta factura:** proceso, cliente, contrato, etapa, salarios, número y fecha de la orden y los **días sin facturar**.
+  - Los salarios y los días van alineados a la derecha; un valor de más de 500 «salarios» (parece pesos) se ve en la hoja pero no se suma.
+
 ## 2026-12-01 (284)
 - **Campana: avisos de Etapas por cobrar** — nuevo tipo **«Cobro»** en la campana:
   - **«Validar etapa»:** una etapa que la última revisión encontró **ya pasada** y que aún no se ha validado. Le llega al **abogado del proceso** (Abogado encargado o Apoderado); el Administrador/Jefe la ve en «Todo el equipo». Naranja, y roja si pasó hace más de 30 días.

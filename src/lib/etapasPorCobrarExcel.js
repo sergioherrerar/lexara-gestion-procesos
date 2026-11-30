@@ -1,0 +1,75 @@
+// Excel de «Etapas por cobrar» (2026-12-01): una hoja de resumen por cliente (salarios mínimos pendientes), una con las etapas por cobrar, con la evidencia y la validación, y una con las que ya tienen orden de compra
+// y falta facturar. Los salarios van en CANTIDADES (no en pesos: los procesos largos se cobran en años distintos) y las columnas numéricas, alineadas a la derecha.
+import { COLOR_ENCABEZADO } from './informeSOS';
+
+const dma = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const dias = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
+function encabezar(ws, columnas){
+  ws.columns = columnas;
+  ws.getRow(1).eachCell(cell => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_ENCABEZADO } };
+    cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+}
+const salariosOk = x => (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0);
+
+/**
+ * pendientes: etapasSinCobrar(); resultados: { clave: { estado, evidencia, nombre } } | null; validaciones: { clave contrato+etapa: certificación }; sinFacturar: etapasConOrdenSinFactura();
+ * etiquetaEtapa(etapa), claveValidacion(contrato, etapa), numeroOrden(orden), fechaOrden(x) → 'AAAA-MM-DD', textoPendiente(x) → texto del pendiente de la orden (para saber si ya se pidió).
+ */
+export async function generarExcelEtapas(nombreArchivo, { pendientes, resultados, validaciones, sinFacturar, etiquetaEtapa, claveValidacion, numeroOrden, fechaOrden, pedidas }){
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ESTADO = { pasada: 'Ya pasó', 'sin-evidencia': 'Sin evidencia todavía', manual: 'A revisar a mano', 'sin-proceso': 'Sin proceso con ese contrato' };
+  const r = k => (resultados && resultados[k]) || null;
+
+  // ---- Resumen por cliente
+  const porCliente = new Map();
+  const cli = x => (x.proceso && x.proceso.Cliente) || '(sin proceso)';
+  const fila = c => { if(!porCliente.has(c)) porCliente.set(c, { c, pasadas: 0, salPasadas: 0, todas: 0, salTodas: 0, conOrden: 0, salConOrden: 0 }); return porCliente.get(c); };
+  pendientes.forEach(x => { const f = fila(cli(x)); f.todas++; f.salTodas += salariosOk(x); if((r(x.clave) || {}).estado === 'pasada'){ f.pasadas++; f.salPasadas += salariosOk(x); } });
+  sinFacturar.forEach(x => { const f = fila(cli(x)); f.conOrden++; f.salConOrden += salariosOk(x); });
+  const wr = wb.addWorksheet('Resumen por cliente');
+  encabezar(wr, [{ header: 'Cliente', key: 'c', width: 40 }, { header: 'Etapas que ya pasaron', key: 'p', width: 16 }, { header: 'Salarios mínimos de las que ya pasaron', key: 'sp', width: 22 }, { header: 'Etapas sin factura ni orden', key: 't', width: 16 }, { header: 'Salarios mínimos sin factura ni orden', key: 'st', width: 22 }, { header: 'Etapas con orden, falta factura', key: 'o', width: 16 }, { header: 'Salarios mínimos con orden, falta factura', key: 'so', width: 22 }]);
+  [...porCliente.values()].sort((a, b) => b.salTodas + b.salConOrden - (a.salTodas + a.salConOrden)).forEach(f => wr.addRow({ c: f.c, p: f.pasadas, sp: f.salPasadas, t: f.todas, st: f.salTodas, o: f.conOrden, so: f.salConOrden }));
+  const tot = wr.addRow({ c: 'TOTAL', p: [...porCliente.values()].reduce((s, f) => s + f.pasadas, 0), sp: [...porCliente.values()].reduce((s, f) => s + f.salPasadas, 0), t: [...porCliente.values()].reduce((s, f) => s + f.todas, 0), st: [...porCliente.values()].reduce((s, f) => s + f.salTodas, 0), o: [...porCliente.values()].reduce((s, f) => s + f.conOrden, 0), so: [...porCliente.values()].reduce((s, f) => s + f.salConOrden, 0) });
+  tot.font = { bold: true };
+  ['p', 'sp', 't', 'st', 'o', 'so'].forEach(k => { wr.getColumn(k).alignment = { horizontal: 'right' }; wr.getColumn(k).numFmt = k.startsWith('s') ? '#,##0.0' : '0'; });
+  wr.addRow({});
+  wr.addRow({ c: 'Cantidades en salarios mínimos, no en pesos: los procesos largos se cobran en años distintos. Un valor de más de 500 «salarios» (parece pesos) no se suma.' });
+  if(!resultados) wr.addRow({ c: 'Las etapas todavía no se habían revisado contra la Rama: «Etapas que ya pasaron» sale en cero hasta que se revise.' });
+
+  // ---- Etapas por cobrar
+  const w1 = wb.addWorksheet('Por cobrar');
+  encabezar(w1, [{ header: 'Proceso', key: 'pr', width: 28 }, { header: 'Cliente', key: 'cl', width: 32 }, { header: 'Contrato', key: 'co', width: 22 }, { header: 'Etapa', key: 'e', width: 28 }, { header: 'Salarios', key: 's', width: 10 }, { header: 'Qué se encontró', key: 'q', width: 26 }, { header: 'Evidencia', key: 'ev', width: 46 }, { header: 'Fecha de la evidencia', key: 'fe', width: 16 }, { header: 'Días desde que pasó', key: 'd', width: 14 }, { header: 'Validada por', key: 'v', width: 22 }, { header: 'Fecha de validación', key: 'fv', width: 16 }, { header: 'Pieza que la demuestra', key: 'pz', width: 36 }, { header: 'Orden de compra', key: 'oc', width: 22 }]);
+  pendientes.slice().sort((a, b) => String(cli(a)).localeCompare(String(cli(b)), 'es') || String((a.proceso && a.proceso.Radicado) || '').localeCompare(String((b.proceso && b.proceso.Radicado) || ''))).forEach(x => {
+    const res = r(x.clave) || {};
+    const v = validaciones[claveValidacion(x.fp.Contrato, x.etapa)];
+    const ev = res.evidencia || null;
+    w1.addRow({
+      pr: (x.proceso && x.proceso.Radicado) || '', cl: cli(x), co: x.fp.Contrato || '', e: etiquetaEtapa(x.etapa), s: x.salarios || null,
+      q: resultados ? (ESTADO[res.estado] || 'Sin revisar') : 'Sin revisar', ev: ev ? [ev.origen, ev.texto].filter(Boolean).join(': ') : (res.nombre ? 'Se busca: ' + res.nombre : ''),
+      fe: ev ? dma(ev.fecha) : '', d: ev && ev.fecha ? dias(ev.fecha) : null, v: v ? v.certificadoPor || '' : '', fv: v ? dma(v.fecha) : '', pz: v && v.pieza ? v.pieza.nombre : '', oc: pedidas && pedidas.has(x.clave) ? 'Pedida' : '',
+    });
+  });
+  ['s', 'd'].forEach(k => { w1.getColumn(k).alignment = { horizontal: 'right' }; });
+
+  // ---- Con orden de compra, falta facturar
+  const w2 = wb.addWorksheet('Con orden, falta factura');
+  encabezar(w2, [{ header: 'Proceso', key: 'pr', width: 28 }, { header: 'Cliente', key: 'cl', width: 32 }, { header: 'Contrato', key: 'co', width: 22 }, { header: 'Etapa', key: 'e', width: 28 }, { header: 'Salarios', key: 's', width: 10 }, { header: 'Orden de compra', key: 'oc', width: 18 }, { header: 'Fecha de la orden', key: 'fo', width: 16 }, { header: 'Días sin facturar', key: 'd', width: 14 }]);
+  sinFacturar.slice().sort((a, b) => String(fechaOrden(a)).localeCompare(String(fechaOrden(b)))).forEach(x => {
+    const fo = fechaOrden(x);
+    w2.addRow({ pr: (x.proceso && x.proceso.Radicado) || '', cl: cli(x), co: x.fp.Contrato || '', e: etiquetaEtapa(x.etapa), s: x.salarios || null, oc: numeroOrden(x.orden), fo: dma(fo), d: dias(fo) });
+  });
+  ['s', 'd'].forEach(k => { w2.getColumn(k).alignment = { horizontal: 'right' }; });
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${nombreArchivo}.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
