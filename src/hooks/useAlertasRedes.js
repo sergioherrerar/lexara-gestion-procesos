@@ -1,8 +1,15 @@
-import { useState, useEffect, useMemo } from 'react';
-import { filasDeRedes } from '../lib/redesSociales';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { filasDeRedes, fusionarEnVivo } from '../lib/redesSociales';
+import { aplicarVinculos } from '../lib/redesExtras';
+import { leerRedesVivo, leerArchivoRedes, guardarArchivoRedes } from '../lib/graph';
 
-// Avisos de redes sociales para la campana (2026-12-01): lee los mismos archivos del informe de redes una sola vez por sesión y calcula lo que pide acción (ver filasDeRedes).
-// Solo se activa para quien ve esos avisos (Soporte y Administrador); los demás no hacen ninguna lectura.
+// Avisos de redes sociales para la campana (2026-12-01): lee los mismos archivos del informe de redes y calcula lo que pide acción (ver filasDeRedes).
+// Para no avisar de lo que ya se resolvió, antes de calcular aplica lo que el portal ya sabe:
+//   · la última lectura en vivo de YouTube/Spotify/Instagram (guardada en SharePoint) — si una pieza programada ya salió, se enlaza sola y deja de avisar;
+//   · los vínculos que el equipo hizo a mano en el informe («Vincular publicación»);
+//   · los avisos marcados como «Atendido» (para todo el equipo, durante 7 días: si pasa ese tiempo y sigue igual, vuelve a avisar).
+// Solo se activa para quien ve esos avisos (Soporte y Administrador/Jefe); los demás no hacen ninguna lectura.
+const DIAS_ATENDIDO = 7;
 let promesa = null;
 function cargarDatos(){
   if(!promesa){
@@ -14,14 +21,58 @@ function cargarDatos(){
   }
   return promesa;
 }
+const LLAVE_DEMO = 'lexara.redes.demo.avisos-atendidos.json';
+const vigente = a => !!a && !!a.cuando && (Date.now() - new Date(a.cuando).getTime()) < DIAS_ATENDIDO * 86400000;
 
-export function useAlertasRedes(activo){
+export function useAlertasRedes({ activo, config, liveMode, nombre }){
   const [datos, setDatos] = useState(null);
+  const [extras, setExtras] = useState({ vivo: null, vinculos: {} });
+  const [atendidos, setAtendidos] = useState({});
+
   useEffect(() => {
     if(!activo) return undefined;
     let vivo = true;
-    cargarDatos().then(d => { if(vivo) setDatos(d); }).catch(e => console.warn('Avisos de redes:', e));
+    (async () => {
+      try{ const d = await cargarDatos(); if(vivo) setDatos(d); }catch(e){ console.warn('Avisos de redes:', e); return; }
+      let lectura = null, vinculos = {}, aten = {};
+      try{
+        if(liveMode && config){
+          [lectura, vinculos, aten] = await Promise.all([
+            leerRedesVivo(config).catch(() => null),
+            leerArchivoRedes(config, 'vinculos.json').catch(() => null),
+            leerArchivoRedes(config, 'avisos-atendidos.json').catch(() => null),
+          ]);
+        }else{
+          try{ aten = JSON.parse(localStorage.getItem(LLAVE_DEMO) || 'null'); }catch(e){ aten = null; }
+        }
+      }catch(e){ console.warn('Avisos de redes (lectura guardada):', e); }
+      if(vivo){
+        setExtras({ vivo: lectura && lectura.ok ? lectura : null, vinculos: vinculos && typeof vinculos === 'object' && !Array.isArray(vinculos) ? vinculos : {} });
+        setAtendidos(aten && typeof aten === 'object' && !Array.isArray(aten) ? aten : {});
+      }
+    })();
     return () => { vivo = false; };
-  }, [activo]);
-  return useMemo(() => (activo && datos ? filasDeRedes(datos) : []), [activo, datos]);
+  }, [activo, liveMode, config]);
+
+  const filas = useMemo(() => {
+    if(!activo || !datos) return [];
+    let d = datos;
+    try{ if(extras.vivo) d = fusionarEnVivo(d, extras.vivo).datos; }catch(e){ console.warn(e); }
+    d = aplicarVinculos(d, extras.vinculos);
+    return filasDeRedes(d).filter(f => !vigente(atendidos[f.clave]));
+  }, [activo, datos, extras, atendidos]);
+
+  /** Marca un aviso como atendido para todo el equipo durante 7 días. */
+  const atender = useCallback(async clave => {
+    const sig = {};
+    Object.entries(atendidos).forEach(([k, v]) => { if(vigente(v)) sig[k] = v; });   // se limpian los vencidos
+    sig[clave] = { por: nombre || '', cuando: new Date().toISOString() };
+    setAtendidos(sig);   // al instante, sin esperar a SharePoint
+    try{
+      if(liveMode && config) await guardarArchivoRedes(config, 'avisos-atendidos.json', sig);
+      else localStorage.setItem(LLAVE_DEMO, JSON.stringify(sig));
+    }catch(e){ console.warn('No se pudo guardar el aviso como atendido:', e); throw e; }
+  }, [atendidos, liveMode, config, nombre]);
+
+  return { filas, atender };
 }

@@ -120,6 +120,7 @@ export default function App(){
       />
       <div className="main">
         <Topbar
+          config={app.config}
           ramaDisponible={app.liveMode && !!nombreRama && !!app.config?.RAMA_JUDICIAL_URL}
           novedadesRama={rama.novedades}
           revisandoRama={rama.revisando}

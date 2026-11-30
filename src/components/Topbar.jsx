@@ -77,7 +77,7 @@ const TIPOS_CAMPANA = {
 const CUENTA_SOPORTE = 'soporte@lexaraabogados.com';
 function fechaCorta(iso){ const [y, m, d] = String(iso || '').split('-'); return y && m && d ? `${d}/${m}/${y}` : 'Sin fecha'; }
 
-function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, terminos, pendientes, procesos, tutelas, onIrAVencimientos, onEditarPendiente, onCrearPendiente, canWrite, notify }){
+function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, terminos, pendientes, procesos, tutelas, onIrAVencimientos, onEditarPendiente, onCrearPendiente, canWrite, notify, config }){
   const [abierto, setAbierto] = useState(false);
   const [verEquipo, setVerEquipo] = useState(false);   // Administrador y Jefe pueden ver lo de todo el equipo
   const ref = useRef(null);
@@ -95,7 +95,15 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   const filasBase = useMemo(() => pendientesDePersona({ nombre: (verEquipo && puedeVerEquipo) || (esDemo && !nombre) ? '' : (nombre || '~sin-persona-reconocida~'), audiencias, terminos, pendientes, procesos, tutelas }), [nombre, verEquipo, audiencias, terminos, pendientes, procesos, tutelas]);
   // Avisos de redes sociales: los ven Soporte y el Administrador/Jefe (a ellos les toca aprobar los guiones en Bustral).
   const verRedes = esSoporte || !!puedeVerEquipo;
-  const filasRedes = useAlertasRedes(verRedes);
+  const redes = useAlertasRedes({ activo: verRedes, config, liveMode: !esDemo, nombre });
+  const filasRedes = redes.filas;
+  const [atendiendo, setAtendiendo] = useState(null);
+  async function atenderRedes(f){
+    setAtendiendo(f.clave);
+    try{ await redes.atender(f.clave); notify?.('Aviso marcado como atendido para todo el equipo durante 7 días. Si sigue igual después, vuelve a avisar.', 'success'); }
+    catch(err){ notify?.('Se ocultó el aviso en esta sesión, pero no se pudo guardar para el equipo: ' + (err?.message || err), 'info'); }
+    finally{ setAtendiendo(null); }
+  }
   const filas = useMemo(() => {
     const redes = verRedes ? filasRedes : [];
     if(!esSoporte) return [...redes, ...filasBase];
@@ -198,6 +206,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
                   {fechaCorta(f.fecha)}{f.hora ? ' · ' + f.hora : ''}{f.radicado ? ' · ' + f.radicado : ''}{f.cliente ? ' · ' + f.cliente : ''}{verEquipo && f.responsable ? ' · ' + f.responsable : ''}
                 </div>
                 {f.tipo === 'pendientes' && f.id && canWrite && onEditarPendiente && <button type="button" className="campana-hecho" onClick={() => marcarHecho(f)} disabled={!!marcando}>{marcando === f.clave ? 'Guardando…' : 'Hecho'}</button>}
+                {f.tipo === 'redes' && <button type="button" className="campana-hecho" onClick={() => atenderRedes(f)} disabled={atendiendo === f.clave} title="Lo apaga para todo el equipo durante 7 días; si el aviso sigue igual después, vuelve a salir">{atendiendo === f.clave ? 'Guardando…' : 'Atendido'}</button>}
                 {f.esFijo && <button type="button" className="campana-hecho" onClick={() => { const d = new Date(); fijos.marcarHecha(f.clave, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); }}>Hecho</button>}
               </div>
             ))}
@@ -209,7 +218,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   );
 }
 
-export default function Topbar({ onEditarPendiente, novedadesRama, revisandoRama, ramaDisponible, onAbrirProcesoRama, onRevisarRama, ultimaRevisionRama, totalRevisadosRama, todosEquipoRama, onCambiarTodosRama, nombreActual, puedeVerEquipo, tutelas, onIrAVencimientos, view, liveMode, searchQuery, onSearch, onOpenMobileNav, onRefresh, refreshing, cargandoInicial, audiencias, terminos, pendientes, procesos, tiposAccion, colaboradores, onCrearEventoPersonalizado, onListarOtrosEventosDelMes, onCrearAudiencia, onCrearTermino, onCreateTipoTermino, onCrearPendiente, canWrite, notify }){
+export default function Topbar({ config, onEditarPendiente, novedadesRama, revisandoRama, ramaDisponible, onAbrirProcesoRama, onRevisarRama, ultimaRevisionRama, totalRevisadosRama, todosEquipoRama, onCambiarTodosRama, nombreActual, puedeVerEquipo, tutelas, onIrAVencimientos, view, liveMode, searchQuery, onSearch, onOpenMobileNav, onRefresh, refreshing, cargandoInicial, audiencias, terminos, pendientes, procesos, tiposAccion, colaboradores, onCrearEventoPersonalizado, onListarOtrosEventosDelMes, onCrearAudiencia, onCrearTermino, onCreateTipoTermino, onCrearPendiente, canWrite, notify }){
   const cargando = refreshing || cargandoInicial;
   // Búsqueda con espera de 250ms: el texto del cuadro se actualiza al instante,
   // pero el filtrado de las tablas (miles de filas, y todo App se vuelve a
@@ -263,7 +272,7 @@ export default function Topbar({ onEditarPendiente, novedadesRama, revisandoRama
       />
       <div className="topbar-derecha">
       <BalanzaRama disponible={ramaDisponible} novedades={novedadesRama} revisando={revisandoRama} onAbrir={onAbrirProcesoRama} onRevisar={onRevisarRama} ultima={ultimaRevisionRama} totalRevisados={totalRevisadosRama} todosEquipo={todosEquipoRama} onCambiarTodos={onCambiarTodosRama} />
-      <CampanaPendientes nombre={nombreActual} esDemo={!liveMode} puedeVerEquipo={puedeVerEquipo} tutelas={tutelas} audiencias={audiencias} terminos={terminos} pendientes={pendientes} procesos={procesos} onIrAVencimientos={onIrAVencimientos} onEditarPendiente={onEditarPendiente} onCrearPendiente={onCrearPendiente} canWrite={canWrite} notify={notify} />
+      <CampanaPendientes config={config} nombre={nombreActual} esDemo={!liveMode} puedeVerEquipo={puedeVerEquipo} tutelas={tutelas} audiencias={audiencias} terminos={terminos} pendientes={pendientes} procesos={procesos} onIrAVencimientos={onIrAVencimientos} onEditarPendiente={onEditarPendiente} onCrearPendiente={onCrearPendiente} canWrite={canWrite} notify={notify} />
       <div className="search-bar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         <input

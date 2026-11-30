@@ -2,6 +2,14 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (277)
+- **Redes sociales: «Lo más importante del mes»** — resumen automático arriba de la pestaña Resumen, con las conclusiones que antes se escribían a mano, calculadas con los datos del informe y para el mes elegido: **producción y cumplimiento** del calendario de Bustral, **la pieza más y menos vista**, **lo que hay que atender** (objetadas que igual se publicaron, vencidas sin publicar, con los reels y los días), **retrasos**, **crecimiento de seguidores** desde la foto anterior y **lo que viene** (guiones por aprobar, piezas próximas sin video). Cada punto va marcado como bien, para atender o informativo. Botón **«Copiar resumen»** para pegarlo en el correo a Bustral o en un reporte. En un mes que aún no empieza dice cuántas piezas hay programadas en vez de «0%».
+
+## 2026-12-01 (276)
+- **Campana de redes: botón «Atendido» y cierre automático de avisos** — para que la campana no avise de lo que ya se resolvió:
+  - **«Atendido»** en cada aviso de redes: lo apaga **para todo el equipo durante 7 días** (se guarda quién y cuándo en SharePoint, `ADMINISTRACION/Redes/avisos-atendidos.json`). Si pasados los 7 días sigue igual, **vuelve a avisar**.
+  - **Cierre automático:** antes de calcular los avisos, el portal aplica lo que ya sabe: la última lectura en vivo de YouTube/Spotify/Instagram (si una pieza programada ya salió, se enlaza sola y deja de avisar) y los vínculos hechos a mano en el informe («Vincular publicación»). Así el aviso se va apenas se publica la pieza, sin esperar a que se relea Bustral.
+
 ## 2026-12-01 (275)
 - **Redes sociales: foto semanal de seguidores con tendencia, y vincular piezas con un clic:**
   - **Foto semanal de seguidores** (pestaña Redes): una vez por semana se anota cuántos seguidores tiene cada red (los campos vienen con el último conteo; menos de un minuto). Se guarda **para todo el equipo** en la lista de SharePoint **«Seguidores Redes»** (sitio Nuevos Procesos MD; una fila por fecha con Fecha, Facebook, Instagram, TikTok, YouTube, LinkedIn, Spotify, Nota y RegistradoPor — quién la anotó). El conteo del 12-nov que ya estaba en el informe se conserva y se mezcla con las fotos de la lista y muestra, por red, los seguidores de hoy, el **cambio y el porcentaje** frente a la foto anterior y una **línea de tendencia**. Con fotos de hace un mes, el informe calcula solo los «seguidores nuevos del mes». Hay una marca de frescura «Foto de seguidores» (verde hasta 8 días).

@@ -4,6 +4,7 @@ import { aplicarFotos, aplicarVinculos, claveVinculo, candidatosParaPieza } from
 import RedesSeguidoresFoto from './RedesSeguidoresFoto';
 import RedesVincularModal from './RedesVincularModal';
 import RedesComparativo from './RedesComparativo';
+import RedesResumenMes from './RedesResumenMes';
 import { MESES, RED_NOMBRE, ESTADO, BUSTRAL_CALENDARIO, REDES_ORDEN, mesDe, fechaLarga, fechaCorta, totalVistas, nuevosDe, calcularVistaMes, mesesDisponibles, estadisticasPorPublicacion, titulosBustralPorEnlace, claveEnlace, piezasSinPublicarQueCoinciden, fusionarEnVivo } from '../lib/redesSociales';
 import { IconTextButton } from './IconButton';
 import ColumnHeaderMenu from './ColumnHeaderMenu';
@@ -334,6 +335,7 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
       </nav>
 
       <div hidden={pestana !== 'resumen'}>
+      <RedesResumenMes datos={datos} mes={mes} notify={notify} />
       {/* «Publicado actualmente» a la izquierda y las fichas a la derecha (en pantallas angostas, una debajo de la otra) */}
       <div className={'redes-dividida' + (enVivo ? ' redes-dividida--2' : '')}>
       {enVivo && (
