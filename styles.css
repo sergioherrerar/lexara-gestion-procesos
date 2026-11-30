@@ -2768,3 +2768,28 @@
 
 /* Número en una pestaña (2026-12-01) */
 .tab-contador{display:inline-block;min-width:18px;margin-left:6px;padding:1px 6px;border-radius:999px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Vigilancia RDL: resumen, cobro, historial y tablas en celular (2026-12-01) */
+.rdl-tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 10px}
+.rdl-tarjeta{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line,#d9d9d9);border-radius:8px;background:var(--surface,#fff);min-width:0}
+.rdl-tarjeta strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.rdl-tarjeta span{font-size:12.5px}
+.rdl-tarjeta em{font-size:12px;font-style:normal;opacity:.75}
+.rdl-tarjeta--rojo{border-color:#c0392b;background:rgba(192,57,43,.08)}
+.rdl-tarjeta--naranja{border-color:#d98c1f;background:rgba(217,140,31,.09)}
+.rdl-tarjeta--verde{border-color:#2e7d5b;background:rgba(46,125,91,.08)}
+.rdl-cobro{margin:6px 0 10px;font-size:13.5px}
+.rdl-hist{display:flex;align-items:flex-end;gap:10px;height:110px;margin:10px 0 14px;padding:6px 4px;border-bottom:1px solid var(--line,#d9d9d9)}
+.rdl-hist-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;height:100%;width:44px}
+.rdl-hist-barra{width:26px;min-height:3px;border-radius:4px 4px 0 0;background:#9aa3a0}
+.rdl-hist-barra--verde{background:#2e7d5b}.rdl-hist-barra--naranja{background:#d98c1f}.rdl-hist-barra--rojo{background:#c0392b}
+.rdl-hist-col em{font-size:11px;font-style:normal;font-variant-numeric:tabular-nums}
+.rdl-hist-col small{font-size:11px;opacity:.7}
+.rdl-reclamo select{max-width:170px}
+@media (max-width:700px){
+  .cob-seccion .rama-tabla thead{display:none}
+  .cob-seccion .rama-tabla,.cob-seccion .rama-tabla tbody,.cob-seccion .rama-tabla tr,.cob-seccion .rama-tabla td{display:block;width:100%}
+  .cob-seccion .rama-tabla tr{border:1px solid var(--line,#d9d9d9);border-radius:8px;margin:0 0 10px;padding:6px 10px;background:var(--surface,#fff)}
+  .cob-seccion .rama-tabla td{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border:0;text-align:right}
+  .cob-seccion .rama-tabla td::before{content:attr(data-label);font-weight:600;text-align:left;opacity:.7;flex:0 0 38%}
+}

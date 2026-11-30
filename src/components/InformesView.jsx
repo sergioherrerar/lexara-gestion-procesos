@@ -78,6 +78,7 @@ const TABS = [
   {key:'correoDespachos', label:'Correo de despachos'},
   {key:'propuestasAceptadas', label:'Propuestas aceptadas'},
   {key:'etapasPorCobrar', label:'Etapas por cobrar'},
+  {key:'vigilanciaRdl', label:'Vigilancia RDL'},
   {key:'redesSociales', label:'Redes sociales'},
   {key:'horasExtras', label:'Horas Extras'},
   {key:'vacaciones', label:'Solicitud de vacaciones'},
@@ -104,7 +105,6 @@ const SUBTABS_PROCESOS_JUDICIALES = [
 ];
 const SUBTABS_HERRAMIENTAS = [
   {key:'crearLink', label:'Crear link para compartir'},
-  {key:'coberturaRdl', label:'Vigilancia RDL'},   // une la antigua «Revisión de Procesos» (Excel mensual de RDL) y «Cobertura RDL» (informes diarios + Rama)
   {key:'cruceArchivos', label:'Cruce de Archivos'},
   {key:'cruceDesistimientos', label:'Cruce Desistimientos'},
   {key:'liquidacionIntereses', label:'Liquidación Intereses'},
@@ -597,6 +597,7 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
       )}
 
       {tab==='etapasPorCobrar' && <EtapasPorCobrarTab modo="informes" miNombre={miNombre} pendientes={pendientes} onCrearPendiente={onCrearPendiente} onAbrirProceso={onAbrirProceso} onAbrirFormaPago={onAbrirFormaPago} procesos={procesos} formasPago={formasPago} facturas={facturas} ordenesCompra={ordenesCompra} clientes={clientes} config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} />}
+      {tab==='vigilanciaRdl' && <div style={{marginTop:20}}><CoberturaRDLTab procesos={procesos} config={config} notify={notify} liveMode={liveMode} onAbrirProceso={onAbrirProceso} canWrite={canWrite} miNombre={miNombre} /></div>}
       {tab==='propuestasAceptadas' && <PropuestasAceptadasTab procesos={procesos} onAbrirProceso={onAbrirProceso} config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} clientes={clientes} onCrearProceso={onCrearProcesoDesdePropuesta} />}
       {tab==='correoDespachos' && <CorreosDespachosTab onAnotarHistorico={onAnotarHistorico} config={config} miNombre={miNombre} procesos={procesos} liveMode={liveMode} notify={notify} canWrite={canWrite} tiposAccion={tiposAccion} colaboradores={colaboradores} audiencias={audiencias} terminos={terminos} onCrearAudiencia={onCrearAudiencia} onCrearTermino={onCrearTermino} onCreateTipoTermino={onCreateTipoTermino} />}
       {tab==='redesSociales' && <RedesSocialesInforme liveMode={liveMode} notify={notify} esAdministrador={role === 'Administrador'} urlConsulta={config?.RAMA_JUDICIAL_URL} config={config} seguidoresRedes={seguidoresRedes} onCrearSeguidoresRedes={onCrearSeguidoresRedes} onEditarSeguidoresRedes={onEditarSeguidoresRedes} miNombre={miNombre} />}
@@ -966,11 +967,6 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
           </div>
         </div>
         {subTabHerramientas==='crearLink' && <CrearLinkCompartirTab config={config} notify={notify} />}
-        {subTabHerramientas==='coberturaRdl' && (
-          <div style={{marginTop:20}}>
-            <CoberturaRDLTab procesos={procesos} config={config} notify={notify} liveMode={liveMode} onAbrirProceso={onAbrirProceso} />
-          </div>
-        )}
         {subTabHerramientas==='cruceArchivos' && <CruceArchivosTab notify={notify} config={config} liveMode={liveMode} />}
         {subTabHerramientas==='cruceDesistimientos' && <CruceDesistimientosTab notify={notify} config={config} liveMode={liveMode} />}
         {subTabHerramientas==='liquidacionIntereses' && (

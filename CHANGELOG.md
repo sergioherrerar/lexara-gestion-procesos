@@ -2,6 +2,17 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (289)
+- **Vigilancia RDL: pestaña propia en Informes** (antes estaba dentro de Herramientas) y varias mejoras de fondo:
+  - **El resultado se guarda.** Cada comparación queda en SharePoint (ADMINISTRACION/RDL) por mes: al volver a la pestaña se ve al instante lo último, con su fecha, sin repetir minutos de trabajo. El **Excel mensual de RDL también se recuerda**.
+  - **Más rápida:** antes de consultar la Rama a fondo, pide por lotes la fecha de la última actuación de cada proceso y se salta los que no se movieron en el mes. Si algunos fallan, el botón **«Reintentar los N que fallaron»** repite solo esos.
+  - **Comparación diaria en segundo plano** (solo cuando entra Soporte, como mucho cada 20 horas, sin ventanas) y **aviso en la campana** («RDL no reportó…») para Soporte y Administrador/Jefe. Cada aviso se cierra con **Reclamado**; si son más de 8, sale uno solo con el total.
+  - **Memoria de reclamos:** cada hallazgo tiene su estado (Pendiente, Reclamado a RDL, RDL respondió, Resuelto), con fecha y quién lo marcó, para todo el equipo. **El correo a RDL solo incluye lo pendiente**, avisa cuántos puntos ya se habían reclamado, y al crear el borrador marca lo incluido como «Reclamado» (se puede devolver a Pendiente).
+  - **Resumen arriba en tarjetas:** porcentaje reportado a tiempo (verde desde 90%, naranja desde 70%, rojo por debajo), omisiones pendientes, tardías, procesos sin reporte y **procesos terminados que RDL sigue cobrando**, más una **gráfica mes a mes** del porcentaje a tiempo.
+  - **Cobro de más en pesos:** lee la **«Factura RDL» del mes** (carpeta «1 Soportes de gastos MD / año / mes») para sacar cuántos procesos cobran y a qué tarifa (hoy 4.200 por proceso más IVA; octubre 128 procesos, noviembre 130). Con eso calcula lo que cuestan los terminados que siguen cobrando y avisa si la factura cobra más procesos que los del Excel o que los vigentes del portal. Si no encuentra la factura, deja escribir la tarifa.
+  - **Celular:** las tablas se ven como tarjetas.
+- Sin probar con datos reales: lectura de informes y Rama, guardado en SharePoint, aviso en la campana y lectura del PDF de la factura (el lector sí se probó con el texto de las facturas de octubre y noviembre).
+
 ## 2026-12-01 (288)
 - **Propuestas aceptadas: ya no deja crear un proceso repetido.** El portal busca si el proceso con el número de la propuesta ya existe (por número completo o por número corto del mismo cliente). Si existe, la propuesta pasa a la sección **«Con proceso ya creado»** con **Abrir proceso** y **Marcar como ya creada** (la cierra sin crear otro). Además, al abrir «Crear proceso» el botón cambia a «Volver a abrir el formulario», y cuando se guarda el proceso la lista se actualiza sola y la propuesta pasa a «ya convertida».
 - **Se ve lo que viene en camino:** nueva sección **«Por confirmar»** con las propuestas que el cliente parece haber aceptado (con el enlace a su respuesta); la confirmación sigue siendo de Gerencia en Administración. Y **«Ver las ya convertidas en proceso»**, con el proceso resultante y un botón para abrirlo.

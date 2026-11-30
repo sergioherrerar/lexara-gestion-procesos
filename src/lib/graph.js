@@ -1294,7 +1294,7 @@ export async function leerCorreosBandeja(correoBuzon, desdeISO, maxCorreos = 300
 
 // Informes diarios de RDL Servicios Jurídicos («Informe de novedades judiciales») de un buzón desde `desdeISO` (yyyy-mm-dd): [{ id, recibido (yyyy-mm-dd, hora de Bogotá), asunto, html }]. SOLO LEE.
 // Se usa en «Cobertura RDL» (Informes → Herramientas) para comparar lo que RDL reportó con lo que dice la Rama.
-export async function leerInformesRDL(correoBuzon, desdeISO, remitente = 'informacion@rdinlaw.com'){
+export async function leerInformesRDL(correoBuzon, desdeISO, remitente = 'informacion@rdinlaw.com', silencioso = false){
   const params = new URLSearchParams({
     $select: 'id,subject,receivedDateTime,body',
     $top: '15',
@@ -1304,7 +1304,7 @@ export async function leerInformesRDL(correoBuzon, desdeISO, remitente = 'inform
   let url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(correoBuzon).trim())}/mailFolders/inbox/messages?${params.toString()}`;
   const salida = [];
   for(let pagina = 0; url && pagina < 6; pagina++){
-    const pedir = async () => fetch(url, { headers: { Authorization: `Bearer ${await getMailToken()}` } });
+    const pedir = async () => fetch(url, { headers: { Authorization: `Bearer ${await getMailToken(silencioso)}` } });
     let res = await pedir();
     if(!mailCompartido && (res.status === 403 || (res.status === 404 && carpetaPorDefectoInexistente(res.status, await res.clone().text())))){ usarPermisoCorreoCompartido(); res = await pedir(); }
     if(!res.ok){
@@ -3562,6 +3562,25 @@ export async function guardarArchivoRedes(config, nombre, objeto){
   if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
 }
 // Estados y avisos de «Correo de despachos» en ADMINISTRACION/Correos (2026-12-01): estados.json (correos atendidos/descartados) y avisos.json (lo que muestra la campana).
+// Vigilancia RDL (2026-12-01): resultado de cada mes, Excel mensual recordado, reclamos, historial y parámetros, en ADMINISTRACION/RDL.
+export const RUTA_RDL = 'ADMINISTRACION/RDL';
+export async function leerArchivoRDL(config, nombre){
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    const token = await getGraphToken();
+    const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_RDL).replace(/%2F/g, '/') + '/' + encodeURIComponent(nombre) + ':/content', { headers: { Authorization: 'Bearer ' + token } });
+    if(res.status === 404) return null;
+    if(!res.ok) throw new Error('Graph ' + res.status + ' al leer «' + nombre + '»');
+    return await res.json();
+  }catch(err){ if(/^Graph 404/.test(err.message || '')) return null; throw err; }
+}
+export async function guardarArchivoRDL(config, nombre, objeto){
+  const driveId = await resolverDriveIdRaiz(config);
+  let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
+  for(const seg of RUTA_RDL.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
+  const res = await subirContenido(driveId, padre, nombre, JSON.stringify(objeto), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
+}
 export const RUTA_CORREOS = 'ADMINISTRACION/Correos';
 export async function leerArchivoCorreos(config, nombre){
   try{

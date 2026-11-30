@@ -6,6 +6,7 @@ import { useAlertasRedes } from '../hooks/useAlertasRedes';
 import { useAlertasCobros } from '../hooks/useAlertasCobros';
 import { useAlertasCorreos } from '../hooks/useAlertasCorreos';
 import { useAlertasPropuestas } from '../hooks/usePropuestas';
+import { useAlertasRDL } from '../hooks/useAlertasRDL';
 import miniVerdeOscuro from '../assets/Mini verde oscuro.png';
 import { pendientesDePersona } from '../lib/pendientesPersona';
 import { nombreAbogadoCanonico, cuentaDelPortal } from '../lib/graph';
@@ -76,6 +77,7 @@ const TIPOS_CAMPANA = {
   tutelas:    { label: 'Tutela',    plural: 'Tutelas',    cls: 'badge-tipo-termino' },
   fijos:      { label: 'Mensual',   plural: 'Mensuales',  cls: 'badge-tipo-pendiente' },
   redes:      { label: 'Redes',     plural: 'Redes',      cls: 'badge-tipo-audiencia' },
+  rdl:        { label: 'RDL',       plural: 'RDL',        cls: 'badge-tipo-termino' },   // actuaciones importantes que RDL no reportó (ver useAlertasRDL.js)
   propuestas: { label: 'Propuesta', plural: 'Propuestas', cls: 'badge-tipo-pendiente' },   // propuestas aceptadas sin proceso y por confirmar (ver usePropuestas.js)
   correos:    { label: 'Correo',    plural: 'Correos',    cls: 'badge-tipo-audiencia' },   // audiencias, términos, sentencias… que llegaron al correo de despachos (ver useAlertasCorreos.js)
   cobros:     { label: 'Cobro',     plural: 'Cobros',     cls: 'badge-tipo-termino' },   // etapas por cobrar y órdenes sin facturar (ver useAlertasCobros.js)   // avisos del informe de redes sociales (ver useAlertasRedes.js)   // pendientes fijos de cada mes de Soporte (ver pendientesFijosMes.js)
@@ -131,6 +133,15 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   const esDeProcesos = !!nombre && (colaboradores || []).some(c => claveNombre(c.Nombre) === claveNombre(nombre) && /procesos/i.test(String(c.Cargo || '')));
   const propuestas = useAlertasPropuestas({ activo: !esDemo, config, liveMode: !esDemo, nombre, procesos, verConfirmar: esSoporte || !!puedeVerEquipo });
   const filasPropuestas = useMemo(() => propuestas.filas.filter(f => esSoporte || !!puedeVerEquipo || (esDeProcesos && f.etiqueta === 'Crear proceso')), [propuestas.filas, esSoporte, puedeVerEquipo, esDeProcesos]);
+  // Avisos de Vigilancia RDL: Soporte y quienes ven al equipo. Soporte, además, hace la comparación diaria en segundo plano (sin ventanas).
+  const rdl = useAlertasRDL({ activo: !esDemo && (esSoporte || !!puedeVerEquipo), config, liveMode: !esDemo, nombre, procesos, puedeComparar: esSoporte && !esDemo, urlRama: config && config.RAMA_JUDICIAL_URL });
+  const [atendiendoRDL, setAtendiendoRDL] = useState(null);
+  async function atenderRDL(f){
+    setAtendiendoRDL(f.clave);
+    try{ if(f.agregado) await rdl.atender(f.clave); else await rdl.reclamar(f); notify?.(f.agregado ? 'Aviso apagado 7 días para todo el equipo.' : 'Marcado como «Reclamado a RDL»: ya no avisa y queda en la pestaña Vigilancia RDL.', 'success'); }
+    catch(err){ notify?.('Se ocultó el aviso en esta sesión, pero no se pudo guardar para el equipo: ' + (err?.message || err), 'info'); }
+    finally{ setAtendiendoRDL(null); }
+  }
   const [atendiendoPropuesta, setAtendiendoPropuesta] = useState(null);
   async function atenderPropuesta(f){
     setAtendiendoPropuesta(f.clave);
@@ -146,12 +157,12 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
     finally{ setAtendiendoCobro(null); }
   }
   const filas = useMemo(() => {
-    const redes = [...(verRedes ? filasRedes : []), ...filasCobros, ...filasCorreos, ...filasPropuestas];
+    const redes = [...(verRedes ? filasRedes : []), ...filasCobros, ...filasCorreos, ...filasPropuestas, ...rdl.filas];
     if(!esSoporte) return [...redes, ...filasBase];
     const d = new Date();
     const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return [...redes, ...filasFijasDelMes({ hoy, enviados: fijos.enviados, hechas: fijos.hechas }), ...filasBase];
-  }, [esSoporte, verRedes, filasRedes, filasCobros, filasCorreos, filasPropuestas, filasBase, fijos.enviados, fijos.hechas]);
+  }, [esSoporte, verRedes, filasRedes, filasCobros, filasCorreos, filasPropuestas, rdl.filas, filasBase, fijos.enviados, fijos.hechas]);
   const urgentes = filas.filter(f => f.vencido || f.color === 'rojo').length;
   const conteo = tipo => filas.filter(f => f.tipo === tipo).length;
   // Resumen por colaborador (solo en «Todo el equipo»): quién tiene cuánto, y al hacer clic en una fila la lista se limita a esa persona.
@@ -164,7 +175,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
     const m = new Map();
     filas.forEach(f => {
       const k = claveResp(f.responsable);
-      if(!m.has(k)) m.set(k, { k, nombre: nombreAbogadoCanonico(String(f.responsable || '').trim()) || 'Sin asignar', audiencias: 0, terminos: 0, pendientes: 0, tutelas: 0, fijos: 0, redes: 0, cobros: 0, correos: 0, propuestas: 0, total: 0, urgentes: 0 });
+      if(!m.has(k)) m.set(k, { k, nombre: nombreAbogadoCanonico(String(f.responsable || '').trim()) || 'Sin asignar', audiencias: 0, terminos: 0, pendientes: 0, tutelas: 0, fijos: 0, redes: 0, cobros: 0, correos: 0, propuestas: 0, rdl: 0, total: 0, urgentes: 0 });
       const g = m.get(k);
       g[f.tipo]++; g.total++;
       if(f.vencido || f.color === 'rojo') g.urgentes++;
@@ -230,6 +241,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
                     {g.cobros > 0 && <span className="badge badge-tipo-termino">C {g.cobros}</span>}
                     {g.correos > 0 && <span className="badge badge-tipo-audiencia">Co {g.correos}</span>}
                     {g.propuestas > 0 && <span className="badge badge-tipo-pendiente">Pr {g.propuestas}</span>}
+                    {g.rdl > 0 && <span className="badge badge-tipo-termino">RDL {g.rdl}</span>}
                   </span>
                   <span className={"campana-equipo-total" + (g.urgentes ? " urgente" : "")}>{g.total}</span>
                 </button>
@@ -250,6 +262,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
                   {fechaCorta(f.fecha)}{f.hora ? ' · ' + f.hora : ''}{f.radicado ? ' · ' + f.radicado : ''}{f.cliente ? ' · ' + f.cliente : ''}{verEquipo && f.responsable ? ' · ' + f.responsable : ''}
                 </div>
                 {f.tipo === 'pendientes' && f.id && canWrite && onEditarPendiente && <button type="button" className="campana-hecho" onClick={() => marcarHecho(f)} disabled={!!marcando}>{marcando === f.clave ? 'Guardando…' : 'Hecho'}</button>}
+                {f.tipo === 'rdl' && <button type="button" className="campana-hecho" onClick={() => atenderRDL(f)} disabled={atendiendoRDL === f.clave} title={f.agregado ? 'Lo apaga 7 días para todo el equipo' : 'Deja constancia de que ya se le reclamó a RDL; no vuelve a avisar'}>{atendiendoRDL === f.clave ? 'Guardando…' : (f.agregado ? 'Atendido' : 'Reclamado')}</button>}
                 {f.tipo === 'propuestas' && <button type="button" className="campana-hecho" onClick={() => atenderPropuesta(f)} disabled={atendiendoPropuesta === f.clave} title="Lo apaga para todo el equipo durante 7 días; si el aviso sigue igual después, vuelve a salir">{atendiendoPropuesta === f.clave ? 'Guardando…' : 'Atendido'}</button>}
                 {f.tipo === 'correos' && f.enlace && <a className="campana-hecho" href={f.enlace} target="_blank" rel="noopener noreferrer" title="Abre el correo en Outlook">Abrir correo</a>}
                 {f.tipo === 'correos' && <button type="button" className="campana-hecho" onClick={() => atenderCorreo(f)} disabled={atendiendoCorreo === f.clave} title="Lo marca como atendido para todo el equipo y no vuelve a avisar">{atendiendoCorreo === f.clave ? 'Guardando…' : 'Atendido'}</button>}
