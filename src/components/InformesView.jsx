@@ -29,6 +29,7 @@ import LiquidacionInteresesTab from './LiquidacionInteresesTab';
 import DiligenciamientoFormatosTab from './DiligenciamientoFormatosTab';
 import RedesSocialesInforme from './RedesSocialesInforme';
 import CorreosDespachosTab from './CorreosDespachosTab';
+import { usePropuestasPorCrear } from '../hooks/usePropuestas';
 import { construirMensajePagoWhatsApp, normalizarTelefonoWaMe, normalizarTelefonoManualWaMe, PAISES_WHATSAPP } from '../lib/whatsappPago';
 
 // Entidades con formato de informe formal ya confirmado, y qué generador usa
@@ -110,8 +111,9 @@ const SUBTABS_HERRAMIENTAS = [
   {key:'diligenciamientoFormatos', label:'Diligenciamiento Formatos Empresas'},
 ];
 
-export default function InformesView({ seguidoresRedes, onCrearSeguidoresRedes, onEditarSeguidoresRedes, procesos, clientes, facturas, desistimientos, tutelas, valoresEntidad, notify, liveMode, config, requestConfirm, corregirEntidadFaltanteTutelas, colaboradores, onCreateHoraExtra, onEditarHoraExtra, onEliminarHoraExtra, horasExtras, vacacionesPeriodos, onSolicitarVacaciones, onEditarPeriodoVacaciones, onEliminarPeriodoVacaciones, onReenviarSolicitudVacaciones, tasasInteres, ipcMensual, onCrearTasaInteres, onEditarTasaInteres, onEliminarTasaInteres, onCrearIPC, onEditarIPC, onEliminarIPC, role, canWrite, tiposAccion, audiencias, terminos, onCrearAudiencia, onCrearTermino, onCreateTipoTermino, onCrearProcesoDesdePropuesta, formasPago, ordenesCompra, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes, onCrearPendiente }){
+export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCrearSeguidoresRedes, onEditarSeguidoresRedes, procesos, clientes, facturas, desistimientos, tutelas, valoresEntidad, notify, liveMode, config, requestConfirm, corregirEntidadFaltanteTutelas, colaboradores, onCreateHoraExtra, onEditarHoraExtra, onEliminarHoraExtra, horasExtras, vacacionesPeriodos, onSolicitarVacaciones, onEditarPeriodoVacaciones, onEliminarPeriodoVacaciones, onReenviarSolicitudVacaciones, tasasInteres, ipcMensual, onCrearTasaInteres, onEditarTasaInteres, onEliminarTasaInteres, onCrearIPC, onEditarIPC, onEliminarIPC, role, canWrite, tiposAccion, audiencias, terminos, onCrearAudiencia, onCrearTermino, onCreateTipoTermino, onCrearProcesoDesdePropuesta, formasPago, ordenesCompra, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes, onCrearPendiente }){
   const [tab, setTab] = useState('clientesPagos');
+  const propuestasPorCrear = usePropuestasPorCrear({ activo: !!liveMode, config, liveMode, procesos });   // número en la pestaña «Propuestas aceptadas»
   const [subTabClientesPagos, setSubTabClientesPagos] = useState('informeCliente');
   const [subTabTutelas, setSubTabTutelas] = useState('informeDiario');
   const [subTabProcesos, setSubTabProcesos] = useState('detalleEntidad');
@@ -532,7 +534,7 @@ export default function InformesView({ seguidoresRedes, onCrearSeguidoresRedes, 
 
       <div className="drawer-tabs" style={{padding:'0 0 14px', border:'none'}}>
         {TABS.map(t => (
-          <button key={t.key} type="button" className={"drawer-tab" + (tab===t.key ? " active" : "")} onClick={() => setTab(t.key)}>{t.label}</button>
+          <button key={t.key} type="button" className={"drawer-tab" + (tab===t.key ? " active" : "")} onClick={() => setTab(t.key)}>{t.label}{t.key === 'propuestasAceptadas' && propuestasPorCrear > 0 && <span className="tab-contador" title="Propuestas aceptadas esperando que se cree su proceso">{propuestasPorCrear}</span>}</button>
         ))}
       </div>
 
@@ -595,8 +597,8 @@ export default function InformesView({ seguidoresRedes, onCrearSeguidoresRedes, 
       )}
 
       {tab==='etapasPorCobrar' && <EtapasPorCobrarTab modo="informes" miNombre={miNombre} pendientes={pendientes} onCrearPendiente={onCrearPendiente} onAbrirProceso={onAbrirProceso} onAbrirFormaPago={onAbrirFormaPago} procesos={procesos} formasPago={formasPago} facturas={facturas} ordenesCompra={ordenesCompra} clientes={clientes} config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} />}
-      {tab==='propuestasAceptadas' && <PropuestasAceptadasTab config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} clientes={clientes} onCrearProceso={onCrearProcesoDesdePropuesta} />}
-      {tab==='correoDespachos' && <CorreosDespachosTab procesos={procesos} liveMode={liveMode} notify={notify} canWrite={canWrite} tiposAccion={tiposAccion} colaboradores={colaboradores} audiencias={audiencias} terminos={terminos} onCrearAudiencia={onCrearAudiencia} onCrearTermino={onCrearTermino} onCreateTipoTermino={onCreateTipoTermino} />}
+      {tab==='propuestasAceptadas' && <PropuestasAceptadasTab procesos={procesos} onAbrirProceso={onAbrirProceso} config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} clientes={clientes} onCrearProceso={onCrearProcesoDesdePropuesta} />}
+      {tab==='correoDespachos' && <CorreosDespachosTab onAnotarHistorico={onAnotarHistorico} config={config} miNombre={miNombre} procesos={procesos} liveMode={liveMode} notify={notify} canWrite={canWrite} tiposAccion={tiposAccion} colaboradores={colaboradores} audiencias={audiencias} terminos={terminos} onCrearAudiencia={onCrearAudiencia} onCrearTermino={onCrearTermino} onCreateTipoTermino={onCreateTipoTermino} />}
       {tab==='redesSociales' && <RedesSocialesInforme liveMode={liveMode} notify={notify} esAdministrador={role === 'Administrador'} urlConsulta={config?.RAMA_JUDICIAL_URL} config={config} seguidoresRedes={seguidoresRedes} onCrearSeguidoresRedes={onCrearSeguidoresRedes} onEditarSeguidoresRedes={onEditarSeguidoresRedes} miNombre={miNombre} />}
 
       {tab==='horasExtras' && (

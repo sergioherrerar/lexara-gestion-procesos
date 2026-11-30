@@ -1,3 +1,4 @@
+import { buscarClienteDePropuesta } from '../lib/propuestasAceptadas';
 import { useEffect, useMemo, useState } from 'react';
 import { IconTextButton } from './IconButton';
 import membrete from '../assets/Membrete Lexara.png';   // el membrete real de Lexara (el mismo de los PDF del portal)
@@ -46,7 +47,7 @@ const ESTADO_PROPUESTA = { creada: ['Creada', 'badge-gris'], respondida: ['Respo
 const dmaP = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
 export function procesoDesdePropuesta(p, clientes){
   const rad23 = String(p.numeroProceso || '').replace(/\D/g, '');
-  const cli = (clientes || []).find(c => String(c.RazonSocial || c.Nombre || '').trim().toLowerCase() === String(p.cliente || '').trim().toLowerCase());
+  const cli = buscarClienteDePropuesta(p, clientes);   // sin tildes ni «S.A.S.»; si hay duda queda vacío y el formulario avisa
   const o = {};
   if(rad23.length >= 21) o.Radicado = rad23.slice(12, 16) + '-' + rad23.slice(16, 21);
   if(rad23.length === 23) o.NoCompleto = rad23;

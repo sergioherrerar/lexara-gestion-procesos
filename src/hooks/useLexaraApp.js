@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { crearBorradorSolicitudDocumento } from '../lib/correoSolicitudDocumento';
 import { INITIAL_CONFIG, SHAREPOINT_LISTS_CONFIG, DEMO_PROCESOS, DEMO_CLIENTES, DEMO_FACTURAS, DEMO_ORDENES_COMPRA, DEMO_COLABORADORES, DEMO_FORMAS_PAGO, DEMO_DESISTIMIENTOS, DEMO_TIPOS_ACCION, DEMO_TUTELAS, DEMO_TEMAS, DEMO_VALORES_ENTIDAD, DEMO_HORAS_EXTRAS, DEMO_VACACIONES_PERIODOS, DEMO_PROVEEDORES_GASTOS, DEMO_CUENTAS_COBRO_GASTOS, DEMO_PAGOS_POR_REALIZAR, DEMO_GASTOS, DEMO_TASAS_INTERES, DEMO_IPC, DEMO_AUDIENCIAS, DEMO_TERMINOS, DEMO_PENDIENTES, CALENDARIO_AUDIENCIAS_TERMINOS, RUTAS_CARPETAS_ENTIDAD } from '../config';
 import * as Graph from '../lib/graph';
+import { ordenarHistorico, estadoDesdeHistorico } from '../lib/historicoOrden';
 import { canWrite as canWriteForColaborador, modulosPermitidosDe, MODULOS_DISPONIBLES } from '../lib/permissions';
 import { agruparVacacionesPorColaborador } from '../lib/vacaciones';
 import { construirCorreoSolicitudVacaciones, CORREO_GERENCIA, CORREO_SOPORTE } from '../lib/solicitudVacaciones';
@@ -877,6 +878,29 @@ export function useLexaraApp(){
     }
     setProcesos(prev => prev.map(p => p.id === procesoId ? {...p, ...updates} : p));
     notify("Estado actualizado", 'success');
+  }
+
+  // «Procesar» un correo de despacho (2026-12-01): anota un renglón en el Histórico del proceso sin abrir la ficha. Lo deja en orden de fechas y recalcula Estado y Fecha último estado con las últimas
+  // 4 actuaciones, igual que al guardar desde la ficha. Si el renglón ya estaba, no hace nada. → { yaEstaba }
+  async function anotarHistoricoProceso(procesoId, renglonTexto){
+    const proceso = procesos.find(p => p.id === procesoId);
+    if(!proceso) throw new Error('No encontré el proceso en el portal.');
+    const texto = String(renglonTexto || '').replace(/\s+/g, ' ').trim();
+    if(!texto) throw new Error('El renglón del Histórico está vacío.');
+    const escapar = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if(Graph.stripHtml(proceso.Historico || '').replace(/\s+/g, ' ').includes(texto)) return { yaEstaba: true };
+    const o = ordenarHistorico((proceso.Historico || '') + '<div>' + escapar(texto) + '</div>');
+    const historico = o.html || ((proceso.Historico || '') + '<div>' + escapar(texto) + '</div>');
+    const updates = { Historico: historico };
+    const r = estadoDesdeHistorico(historico);
+    if(r){ updates.Estado = r.estado; updates.FechaUltimoEstado = r.fecha; }
+    if(liveMode){
+      const list = listByKey('procesos');
+      const graphBody = await Graph.graphFieldsFromUpdates(list.siteId || siteId, list, updates);
+      await Graph.graphFetch(`/sites/${siteId}/lists/${list.listId}/items/${proceso._graphId}/fields`, { method: "PATCH", body: JSON.stringify(graphBody) });
+    }
+    setProcesos(prev => prev.map(p => p.id === procesoId ? { ...p, ...updates } : p));
+    return { yaEstaba: false };
   }
 
   // Botón masivo "Llenar links de carpeta/cliente/contrato" — pedido
@@ -2341,7 +2365,7 @@ export function useLexaraApp(){
     crearEventoCalendarioPersonalizado, listarOtrosEventosDelMes,
     currentFilter, setFilter: setCurrentFilter, searchQuery, setSearchQuery: setSearchQuery,
     onSearch: setSearchQuery,
-    activeProceso, openProceso, newProceso, closeDrawer, saveProceso, procesoViewOnly, rememberReturnToProceso, vincularLinksProcesosMasivo, actualizarLinksProcesosTodos, guardarEstadoRapidoProceso,
+    anotarHistoricoProceso, activeProceso, openProceso, newProceso, closeDrawer, saveProceso, procesoViewOnly, rememberReturnToProceso, vincularLinksProcesosMasivo, actualizarLinksProcesosTodos, guardarEstadoRapidoProceso,
     activeCliente, openCliente, closeClienteDrawer, saveCliente, deleteCliente, createCliente, updateCliente, newCliente,
     correoDocumento, cerrarCorreoDocumento: () => setCorreoDocumento(null),
     activeFactura, openFactura, newFactura, duplicateFactura, abrirBorradorFactura, closeFacturaDrawer, saveFactura,

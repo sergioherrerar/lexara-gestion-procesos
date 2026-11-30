@@ -266,9 +266,12 @@ export function clasificarCorreo(asunto, vista, remitente, hoy = hoyISO(), adjun
     const futuras = (deCuando.length ? deCuando : fechasEnTexto(completo).filter(x => x.fecha >= hoy)).sort((p, q) => p.fecha.localeCompare(q.fecha));
     if(futuras.length) audiencia = { fecha: futuras[0].fecha, hora: futuras[0].hora, tipo: tipoDeAudiencia(t), modalidad: modalidadDeAudiencia(t), cancelada: /^cancelado|cancel/.test(a) };
   }
-  const m = !ruido && /(?:termino|plazo|traslado|dentro de)[^.]{0,60}?\b(\d{1,2})\s*(?:\(\d+\)\s*)?dias(?:\s+habiles)?/.exec(t);
-  const terminoDias = m ? +m[1] : 0;
-  return { tipo, ruido, importante: !ruido && (['audiencia', 'desistimiento', 'sentencia', 'traslado', 'auto'].includes(tipo) || !!audiencia || !!terminoDias), audiencia, terminoDias };
+  // Días del término: en número («3 días»), en letras («cinco (5) días», «tres días») y con la clase si el texto la dice («hábiles», «calendario»/«corridos»); sin clase se asume hábiles (lo normal en lo judicial).
+  const m = !ruido && /(?:termino|plazo|traslado|dentro de|lapso|tiene|cuenta con|concede|otorga)[^.]{0,60}?\b(\d{1,2}|(?:uno|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|treinta)\b)\s*(?:\(\d+\)\s*)?dias(?:\s+(habiles|calendario|corridos))?/.exec(t);
+  const NUMEROS = { uno: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, veinte: 20, treinta: 30 };
+  const terminoDias = m ? (/^\d/.test(m[1]) ? +m[1] : NUMEROS[m[1]] || 0) : 0;
+  const terminoTipo = m && terminoDias ? (m[2] === 'calendario' || m[2] === 'corridos' ? 'calendario' : (m[2] === 'habiles' ? 'habiles' : '')) : '';
+  return { tipo, ruido, importante: !ruido && (['audiencia', 'desistimiento', 'sentencia', 'traslado', 'auto'].includes(tipo) || !!audiencia || !!terminoDias), audiencia, terminoDias, terminoTipo };
 }
 
 /** Los procesos del portal a los que apunta un correo: por el radicado de 21 dígitos (No. completo o Histórico) y, si no hay, por el número corto cuando es único. */

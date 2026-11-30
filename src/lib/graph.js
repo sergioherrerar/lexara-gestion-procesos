@@ -1256,17 +1256,19 @@ export async function leerCorreosTutelas(correoBuzon, remitentesPermitidos, top 
 
 // Bandeja de entrada de un buzón compartido (Gerencia@, donde llegan por reenvío los correos de los despachos, 2026-11-24): SOLO LEE (no marca como leído, no mueve ni borra).
 // Del más reciente al más antiguo desde `desdeISO` (yyyy-mm-dd): [{ id, asunto, remitente, remitenteNombre, fecha, resumen, tieneAdjuntos, leido, enlace }]. 403 en el buzón compartido: activa el permiso «.Shared» y reintenta una vez.
-export async function leerCorreosBandeja(correoBuzon, desdeISO, maxCorreos = 300){
+export async function leerCorreosBandeja(correoBuzon, desdeISO, maxCorreos = 300, silencioso = false, carpeta = 'inbox'){
   const params = new URLSearchParams({
     $select: 'id,subject,from,sender,receivedDateTime,hasAttachments,bodyPreview,isRead,webLink,conversationId',
     $top: '100',
     $filter: `receivedDateTime ge ${desdeISO}T00:00:00Z`,
     $orderby: 'receivedDateTime desc',
   });
-  let url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(correoBuzon).trim())}/mailFolders/inbox/messages?${params.toString()}`;
+  // carpeta: 'inbox' (Bandeja de entrada), 'junkemail' (Correo no deseado), 'archive' (Archivo) o 'todas' (todas las carpetas del buzón)
+  const rutaCarpeta = carpeta === 'todas' ? '' : '/mailFolders/' + encodeURIComponent(carpeta || 'inbox');
+  let url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(correoBuzon).trim())}${rutaCarpeta}/messages?${params.toString()}`;
   const salida = [];
   for(let pagina = 0; url && pagina < 10 && salida.length < maxCorreos; pagina++){
-    const pedir = async () => fetch(url, { headers: { Authorization: `Bearer ${await getMailToken()}` } });
+    const pedir = async () => fetch(url, { headers: { Authorization: `Bearer ${await getMailToken(silencioso)}` } });
     let res = await pedir();
     // Buzón de OTRA persona (Gerencia desde la sesión de Soporte): sin el permiso «.Shared» Microsoft responde 403 o, a veces, 404 «Default folder Inbox not found». En los dos casos se pide el permiso y se reintenta (antes el 404 se tomaba como bandeja vacía: «no se ve ningún correo», 2026-11-27).
     if(!mailCompartido && (res.status === 403 || (res.status === 404 && carpetaPorDefectoInexistente(res.status, await res.clone().text())))){ usarPermisoCorreoCompartido(); res = await pedir(); }
@@ -1352,6 +1354,14 @@ export async function crearRespuestaBorrador({ buzon, mensajeId, htmlAntes, imag
 }
 
 // Nombres de los adjuntos «de verdad» (no las imágenes de la firma) de UN correo del buzón (solo lectura). [] si no se pudo leer.
+// Borrador de REENVÍO de un correo (2026-12-01): Graph crea en Borradores el reenvío con el texto y los adjuntos originales y el comentario; NO lo envía: la persona lo revisa, le pone el destinatario y lo manda ella.
+export async function crearBorradorReenvioCorreo(correoBuzon, idMensaje, comentario){
+  const url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(correoBuzon).trim())}/messages/${encodeURIComponent(idMensaje)}/createForward`;
+  const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await getMailToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ comment: comentario || '', toRecipients: [] }) });
+  if(!res.ok) throw new Error(`Graph ${res.status} al crear el borrador de reenvío: ${(await res.text()).substring(0, 200)}`);
+  const j = await res.json();
+  return { id: j.id, enlace: j.webLink || '' };
+}
 export async function leerAdjuntosCorreo(correoBuzon, idMensaje){
   try{
     const url = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(correoBuzon).trim())}/messages/${encodeURIComponent(idMensaje)}/attachments?$select=name,isInline&$top=30`;
@@ -3548,6 +3558,25 @@ export async function guardarArchivoRedes(config, nombre, objeto){
   const driveId = await resolverDriveIdRaiz(config);
   let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
   for(const seg of RUTA_REDES.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
+  const res = await subirContenido(driveId, padre, nombre, JSON.stringify(objeto), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
+}
+// Estados y avisos de «Correo de despachos» en ADMINISTRACION/Correos (2026-12-01): estados.json (correos atendidos/descartados) y avisos.json (lo que muestra la campana).
+export const RUTA_CORREOS = 'ADMINISTRACION/Correos';
+export async function leerArchivoCorreos(config, nombre){
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    const token = await getGraphToken();
+    const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_CORREOS).replace(/%2F/g, '/') + '/' + encodeURIComponent(nombre) + ':/content', { headers: { Authorization: 'Bearer ' + token } });
+    if(res.status === 404) return null;
+    if(!res.ok) throw new Error('Graph ' + res.status + ' al leer «' + nombre + '»');
+    return await res.json();
+  }catch(err){ if(/^Graph 404/.test(err.message || '')) return null; throw err; }
+}
+export async function guardarArchivoCorreos(config, nombre, objeto){
+  const driveId = await resolverDriveIdRaiz(config);
+  let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
+  for(const seg of RUTA_CORREOS.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
   const res = await subirContenido(driveId, padre, nombre, JSON.stringify(objeto), 'application/json', 'replace');
   if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
 }

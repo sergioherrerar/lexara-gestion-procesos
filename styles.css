@@ -2739,3 +2739,32 @@
   .cob-tarjeta em{font-style:normal; font-weight:700; font-size:14px; color:var(--texto);}
   .cob-tarjeta--amarillo{border-left-color:#ef9a00;} .cob-tarjeta--amarillo strong{color:#a85d00;}
   .cob-tarjeta--rojo{border-left-color:#c62828;} .cob-tarjeta--rojo strong{color:#a3281c;}
+
+/* Correo de despachos: estado por correo (2026-12-01) */
+.rama-estado-correo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.rama-atendido{opacity:.55}
+.rama-ver-atendidos{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin:0 0 10px}
+
+/* Correo de despachos: franja de contadores, tarjetas y vista (2026-12-01) */
+.correo-franja{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.correo-franja-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line,#d9d9d9);border-radius:8px;background:var(--surface,#fff);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.correo-franja-item strong{font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.correo-franja-item span{font-size:12px;opacity:.8}
+.correo-franja-item--rojo:not(.vacio){border-color:#c0392b;background:rgba(192,57,43,.08)}
+.correo-franja-item--naranja:not(.vacio){border-color:#d98c1f;background:rgba(217,140,31,.09)}
+.correo-franja-item.vacio{opacity:.55}
+.correo-franja-item.activo{outline:2px solid var(--brand,#0f5c4b);outline-offset:1px}
+.correo-vista{margin-left:auto;display:inline-flex;gap:6px}
+.correo-tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;margin-top:10px}
+.correo-tarjeta{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line,#d9d9d9);border-radius:8px;background:var(--surface,#fff);min-width:0}
+.correo-tarjeta.rama-importante{border-color:#d98c1f}
+.correo-tarjeta-cab{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.correo-tarjeta-cab .rama-fecha{margin-left:auto;font-size:12px}
+.correo-tarjeta-asunto{margin:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.correo-tarjeta-proceso,.correo-tarjeta-detectado{font-size:13px}
+.correo-tarjeta-resumen{margin:0;font-size:12px;overflow-wrap:anywhere}
+.correo-tarjeta-acciones{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.correo-tarjeta-acciones .rama-estado-correo{margin-bottom:0}
+
+/* Número en una pestaña (2026-12-01) */
+.tab-contador{display:inline-block;min-width:18px;margin-left:6px;padding:1px 6px;border-radius:999px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
