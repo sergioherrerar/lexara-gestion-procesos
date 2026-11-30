@@ -2589,3 +2589,4 @@
   .rama-correos summary{cursor:pointer; font-weight:600;}
   .rama-correo-lin{display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12.5px; margin-top:6px; padding:4px 8px; background:#eef6f9; border-radius:8px;}
   .rama-correo-ico{font-size:14px;}
+  .rama-actualizada{background:#e8f5ef; border:1px solid #b7dcc9; color:#0b5a43; font-weight:700; padding:4px 10px; border-radius:999px; font-size:12.5px;}

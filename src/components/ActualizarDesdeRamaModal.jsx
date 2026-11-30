@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { actualizacionDesdeRama, renglonHistorico, fechaDMA } from '../lib/ramaJudicial';
 import { estadoComoTexto } from '../lib/graph';
+import { estadoDesdeHistorico } from '../lib/historicoOrden';
 
 // Vista previa EDITABLE de «Actualizar Histórico y Estado» (2026-11-30, pedido del usuario): antes de tocar el formulario se ve qué renglones se van a agregar al Histórico y qué Estado / Fecha último estado
 // quedarían, y se puede quitar un renglón, corregir su texto o cambiar la fecha. Nada se guarda hasta «Guardar cambios» del proceso; «Marcar como revisado» sí deja constancia aparte.
@@ -18,8 +19,18 @@ export default function ActualizarDesdeRamaModal({ acts, historico, estadoActual
   const [lineas, setLineas] = useState(() => r.nuevas.map(a => ({ id: a.consecutivo + '|' + a.fecha, fecha: soloFecha(a.fecha), incluir: true, texto: renglonHistorico(a) })));
   const [conMarca, setConMarca] = useState(true);
   const [marca, setMarca] = useState(marcaInicial);
-  const [estado, setEstado] = useState(r.estado !== null && r.estado !== undefined ? r.estado : estadoBase);
-  const [fecha, setFecha] = useState(r.fechaEstado || soloFecha(fechaEstado));
+  // Estado y Fecha último estado: por defecto salen de las 4 ÚLTIMAS actuaciones del Histórico (con los renglones que se van a agregar) y se recalculan al quitar o editar renglones;
+  // si el abogado los escribe a mano, se respeta lo escrito.
+  const [estadoPropio, setEstadoPropio] = useState(null);   // texto escrito a mano (null = automático)
+  const [fechaPropia, setFechaPropia] = useState(null);
+  const auto = useMemo(() => {
+    const nuevas = lineas.filter(l => l.incluir && l.texto.trim()).map(l => '<div>' + esc(l.texto.trim()) + '</div>').join('');
+    return estadoDesdeHistorico((historico || '') + nuevas);
+  }, [lineas, historico]);
+  const estado = estadoPropio !== null ? estadoPropio : (auto ? auto.estado : estadoBase);
+  const fecha = fechaPropia !== null ? fechaPropia : (auto ? auto.fecha : soloFecha(fechaEstado));
+  const setEstado = v => setEstadoPropio(v);
+  const setFecha = v => setFechaPropia(v);
   const [marcarRevisado, setMarcarRevisado] = useState(!!puedeMarcar);
 
   const incluidas = lineas.filter(l => l.incluir && l.texto.trim());
@@ -53,7 +64,7 @@ export default function ActualizarDesdeRamaModal({ acts, historico, estadoActual
         <label className="act-check"><input type="checkbox" checked={conMarca} onChange={e => setConMarca(e.target.checked)} /> Dejar la marca de la actualización en el Histórico</label>
         {conMarca && <input type="text" className="act-marca" value={marca} onChange={e => setMarca(e.target.value)} aria-label="Texto de la marca de actualización" />}
 
-        <h5>Estado y Fecha último estado</h5>
+        <h5>Estado y Fecha último estado <span className="rama-res-suave">(las 4 últimas actuaciones del Histórico)</span></h5>
         <label className="act-etq">Estado {estadoCambia ? <span className="badge badge-verde">cambia</span> : <span className="rama-res-suave">(sin cambios)</span>}
           <textarea rows={4} value={estado} onChange={e => setEstado(e.target.value)} />
         </label>

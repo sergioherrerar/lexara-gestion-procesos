@@ -130,7 +130,7 @@ const FIELD_SECTIONS = [
     // que se actualiza el texto, y el semáforo de color de la lista (que
     // depende de esta fecha) no se desactualiza. Antes vivía en la pestaña
     // aparte "Trazabilidad fechas", lejos de "Estado".
-    ["Estado","textarea"],["FechaUltimoEstado","date"],["EstadoVT","select"],
+    ["Estado","richtext"],["FechaUltimoEstado","date"],["EstadoVT","select"],
   ]},
   {title:"Detalles del despacho", fields:[
     ["LinkDespacho","link"],["CorreoDespacho","text"],["Instancia","select"],["Departamento","text"],["Municipio","text"],
@@ -246,6 +246,17 @@ function soloFechaISO(v){
   return String(v||"").slice(0,10);
 }
 
+// Estado con tipo de letra y tamaño (2026-12-01): se edita como texto con formato, pero se GUARDA como texto plano (renglones separados por salto de línea, como siempre) mientras no tenga formato;
+// solo si alguien le aplicó otro tipo de letra o tamaño (<span style="…">) se guarda el HTML.
+const tieneFormato = v => /<[^>]+style=/i.test(String(v || ""));
+const escHtml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function estadoAHtml(v){
+  const s = String(v || "");
+  if(/<[a-z!/]/i.test(s)) return s;
+  return s.replace(/\r\n?/g, "\n").split("\n").map(l => "<div>" + (l ? escHtml(l) : "<br>") + "</div>").join("");
+}
+function estadoParaGuardar(v){ return tieneFormato(v) ? String(v) : estadoComoTexto(v); }
+
 function renderGenericField(key, type, form, setField, canWrite){
   // RadicacionProceso: columna real de SharePoint con datos mezclados (a
   // veces fecha, a veces un código corto como "2009-01102" — ver nota en
@@ -260,7 +271,7 @@ function renderGenericField(key, type, form, setField, canWrite){
     if(pareceFecha) return <input type="date" value={soloFechaISO(raw)} onChange={e => setField(key, e.target.value)} readOnly={!canWrite} />;
     return <input type="text" value={raw} onChange={e => setField(key, e.target.value)} readOnly={!canWrite} />;
   }
-  if(type==='richtext') return <RichTextEditor value={form[key]} onChange={v => setField(key, v)} readOnly={!canWrite} alFinal={key==='Historico'} />;
+  if(type==='richtext') return <RichTextEditor value={key==='Estado' ? estadoAHtml(form[key]) : form[key]} onChange={v => setField(key, v)} readOnly={!canWrite} alFinal={key==='Historico'} />;
   if(type==='textarea') return <textarea value={form[key]} onChange={e => setField(key, e.target.value)} readOnly={!canWrite} />;
   if(type==='money') return <input type="text" className="input-money" value={form[key]} onChange={e => setField(key, e.target.value)} onBlur={e => setField(key, fmtMonto(parseMonto(e.target.value)))} readOnly={!canWrite} />;
   if(type==='select'){
@@ -461,7 +472,7 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
         // aplanado de guardarProceso), se toma el texto en vez de tronar
         // más adelante con "...trim is not a function".
         const seguro = raw && typeof raw === 'object' ? (raw.Url || raw.LookupValue || raw.Title || "") : raw;
-        initial[key] = key==='Estado' ? estadoComoTexto(seguro)
+        initial[key] = key==='Estado' ? (tieneFormato(seguro) ? String(seguro) : estadoComoTexto(seguro))
           : type==='money' ? (seguro ? fmtMonto(parseMonto(seguro)) : "")
           : type==='date' ? soloFechaISO(seguro)
           : (seguro || "");
@@ -525,15 +536,25 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
   function handleSave(){
     const payload = {};
     ALL_SECTIONS.forEach(sec => sec.fields.forEach(([key,type]) => {
-      const actual = type==='money' ? parseMonto(form[key]) : (form[key] ?? "");
+      const actual = type==='money' ? parseMonto(form[key]) : key==='Estado' ? estadoParaGuardar(form[key]) : (form[key] ?? "");
       const original = type==='money' ? parseMonto(proceso[key])
-        : key==='Estado' ? estadoComoTexto(proceso[key])
+        : key==='Estado' ? estadoParaGuardar(proceso[key])
         : type==='date' ? soloFechaISO(proceso[key])
         : (proceso[key] ?? "");
       const cambio = type==='money' ? actual !== original : String(actual) !== String(original ?? "");
       // Los links son columnas de texto plano desde 2026-09-07: se guarda solo la URL. (Antes se mandaba {Url, Description} y quedaba «URL, URL» en SharePoint → el enlace daba 404.)
       if(cambio) payload[key] = actual;
     }));
+    // Al guardar el Histórico (si cambió), el Estado y la Fecha último estado se ponen SOLOS con las 4 últimas actuaciones del Histórico (las de fecha más cercana a hoy) y la fecha de la más reciente
+    // (pedido del usuario 2026-11-30). Si en esta misma edición se cambió a mano el Estado, se respeta lo escrito. Se hace antes del archivado de abajo, que conserva en el Histórico lo que tenía el Estado anterior.
+    if(payload.Historico !== undefined){
+      const ordenado = ordenarHistorico(payload.Historico);
+      const r = estadoDesdeHistorico(ordenado.html || payload.Historico);
+      if(r){
+        if(payload.Estado === undefined && r.estado.trim() !== estadoComoTexto(proceso.Estado).trim()) payload.Estado = r.estado;
+        if(payload.FechaUltimoEstado === undefined && r.fecha !== soloFechaISO(proceso.FechaUltimoEstado)) payload.FechaUltimoEstado = r.fecha;
+      }
+    }
     if(payload.Estado !== undefined){
       // Al guardar se AGREGAN al final del Histórico las actuaciones del Estado anterior que
       // aún no estén y las del Estado nuevo; nunca se borra nada del Histórico (ni si el
@@ -1040,7 +1061,7 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
                       {renderGenericField(key, type, form, setField, canWrite)}
                       {canWrite && key==='Estado' && (
                         <div className="hist-acciones">
-                          <button type="button" className="rama-btn" onClick={actualizarEstadoDesdeHistorico} title="Pone en Estado las 3 últimas actuaciones del Histórico (las de fecha más cercana a hoy) y en Fecha último estado la más reciente">Actualizar Estado y fecha desde el Histórico</button>
+                          <button type="button" className="rama-btn" onClick={actualizarEstadoDesdeHistorico} title="Pone en Estado las 4 últimas actuaciones del Histórico (las de fecha más cercana a hoy) y en Fecha último estado la más reciente">Actualizar Estado y fecha desde el Histórico</button>
                         </div>
                       )}
                     </FieldCard>
@@ -1105,8 +1126,8 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
                     {canWrite && key==='Historico' && (
                       <div className="hist-acciones">
                         <button type="button" className="rama-btn" onClick={ordenarHistoricoDelForm} title="Deja el Histórico en orden de fechas: la más antigua arriba y la más nueva abajo">Ordenar por fecha</button>
-                        <button type="button" className="rama-btn" onClick={actualizarEstadoDesdeHistorico} title="Pone en Estado las 3 últimas actuaciones del Histórico y en Fecha último estado la más reciente">Actualizar Estado y fecha desde el Histórico</button>
-                        <span className="rama-res-suave">Al guardar también queda en orden de fechas.</span>
+                        <button type="button" className="rama-btn" onClick={actualizarEstadoDesdeHistorico} title="Pone en Estado las 4 últimas actuaciones del Histórico y en Fecha último estado la más reciente">Actualizar Estado y fecha desde el Histórico</button>
+                        <span className="rama-res-suave">Al guardar el Histórico queda en orden de fechas y el Estado se pone solo con las 4 últimas actuaciones.</span>
                       </div>
                     )}
                   </FieldCard>

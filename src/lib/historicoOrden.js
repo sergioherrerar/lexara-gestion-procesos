@@ -1,8 +1,9 @@
 // Histórico del proceso en orden de fechas y Estado / Fecha último estado sacados de él (2026-11-28, pedido del usuario):
 //  · el Histórico queda de la actuación más ANTIGUA arriba a la más NUEVA abajo (los renglones sin fecha se quedan pegados al renglón con fecha que tienen encima);
-//  · Estado = los 3 últimos renglones por fecha (los más cercanos a hoy) y Fecha último estado = la fecha del más reciente.
+//  · Estado = los 4 últimos renglones por fecha (los más cercanos a hoy) y Fecha último estado = la fecha del más reciente.
 // Funciones puras, sin red ni DOM.
-const RE_FECHA = /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?!\d)/;
+// Año de 4 cifras o de 2 («07/12/10» = 2010: así está escrito el Histórico de los procesos viejos).
+const RE_FECHA = /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/;
 const RE_MARCA = /Actualizado desde la Rama Judicial/i;
 
 function textoDe(html){
@@ -16,7 +17,8 @@ function isoDe(texto){
   if(!m) return '';
   const d = Number(m[1]), mes = Number(m[2]);
   if(mes < 1 || mes > 12 || d < 1 || d > 31) return '';
-  return `${m[3]}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const anio = m[3].length === 2 ? String((Number(m[3]) <= 79 ? 2000 : 1900) + Number(m[3])) : m[3];
+  return `${anio}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 /** Parte el Histórico (HTML o texto) en renglones: [{ html, texto }] (sin los vacíos). */
@@ -64,11 +66,11 @@ export function ordenarHistorico(historico){
 }
 
 /**
- * Estado y Fecha último estado a partir del Histórico: los 3 renglones con fecha más cercanos a hoy (sin pasarse de hoy ni contar la marca
+ * Estado y Fecha último estado a partir del Histórico: los 4 renglones con fecha más cercanos a hoy (sin pasarse de hoy ni contar la marca
  * «Actualizado desde la Rama Judicial»), del más antiguo al más reciente, uno por línea; la fecha es la del más reciente.
  * → { estado: 'texto', fecha: 'AAAA-MM-DD', lineas: n } o null si el Histórico no tiene renglones con fecha.
  */
-export function estadoDesdeHistorico(historico, hoyISO, cuantas = 3){
+export function estadoDesdeHistorico(historico, hoyISO, cuantas = 4){
   const hoy = hoyISO || new Date().toISOString().slice(0, 10);
   const grupos = gruposDe(historico)
     .filter(g => g.iso && g.iso <= hoy && !RE_MARCA.test(g.renglones[0].texto))

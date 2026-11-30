@@ -1,5 +1,5 @@
 // Alertas de la ficha del proceso (2026-11-30): ver lib/alertasProceso.js. Cada alerta puede traer su acción (impulso procesal, revisar y actualizar); también se puede comparar con lo que RDL reportó.
-export default function AlertasDelProceso({ alertas, rdlCargado, puedeComparar, comparandoRdl, onComparar, onUltimoAuto, cargandoAuto, onImpulsoWord, onImpulsoCorreo, onActualizar, canWrite }){
+export default function AlertasDelProceso({ alertas, rdlCargado, puedeComparar, comparandoRdl, onComparar, onUltimoAuto, cargandoAuto, onImpulsoWord, onImpulsoCorreo, onActualizar, onEstadoDesdeHistorico, canWrite }){
   const hayImpulso = alertas.some(a => a.accion === 'impulso');
   return (
     <div className="rama-alertas" aria-label="Alertas del proceso">
@@ -15,6 +15,7 @@ export default function AlertasDelProceso({ alertas, rdlCargado, puedeComparar, 
             {alertas.map(a => (
               <li key={a.id} className={'rama-alerta rama-alerta--' + a.nivel}>
                 <span>{a.texto}</span>
+                {a.accion === 'estadoHistorico' && canWrite && <button type="button" className="rama-btn rama-btn--act" onClick={onEstadoDesdeHistorico}>Poner las 4 últimas en el Estado</button>}
                 {a.accion === 'actualizar' && canWrite && <button type="button" className="rama-btn rama-btn--act" onClick={onActualizar}>Revisar y actualizar</button>}
               </li>
             ))}

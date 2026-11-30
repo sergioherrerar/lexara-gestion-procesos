@@ -2,6 +2,18 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (265)
+- **Tipo de letra y tamaño en el Histórico, el Estado y las Observaciones** — pedido del usuario. La barra del editor tiene ahora las listas **«Tipo de letra»** (Arial, Calibri, Cambria, Georgia, Times New Roman, Verdana, Tahoma, Courier New) y **«Tamaño»** (8 a 24). Se aplican al texto seleccionado; **sin selección, a todo el cuadro**.
+  - El **Estado** pasó de cuadro de texto plano a este editor con formato. Mientras no se le aplique letra o tamaño se sigue guardando como **texto plano** (renglones separados por salto de línea, como siempre); solo si se le da formato se guarda con formato (HTML).
+  - **Orden por fecha con años de dos cifras:** el Histórico de los procesos viejos trae fechas como «07/12/10»; ahora se reconocen (07/12/10 = 2010) y se ordenan y entran al Estado igual que las de cuatro cifras.
+
+## 2026-12-01 (264)
+- **Estado y Fecha último estado salen solos de las 4 últimas actuaciones del Histórico, y la Rama marca «Actualizada»** — pedido del usuario:
+  - **Al guardar el Histórico**, si cambió, el **Estado** se pone con las **4 últimas actuaciones** del Histórico (las de fecha más cercana a hoy, de la más antigua a la más reciente, una por línea) y la **Fecha último estado** con la fecha de la más reciente. Si en esa misma edición se cambió el Estado a mano, se respeta lo escrito. El Estado anterior se sigue archivando en el Histórico como siempre. (Antes eran 3: el botón «Actualizar Estado y fecha desde el Histórico» también usa 4 ahora.)
+  - La **vista previa de «Actualizar Histórico y Estado»** calcula el Estado y la fecha con esas 4 últimas (incluyendo los renglones que se van a agregar) y los recalcula al quitar o editar renglones; si se escriben a mano, se respeta.
+  - **Rama Judicial detecta que ya está actualizada:** si la última actuación de fondo de la Rama ya está en el Histórico — igual o **muy parecida** (misma fecha o la de su registro y la mitad de las palabras en común) — sale **«✓ Actualizada: la última actuación (fecha · nombre) ya está en el Histórico»** y se esconden el botón de actualizar y la alerta de novedades.
+  - Nueva alerta cuando el **Estado no coincide con las 4 últimas del Histórico**, con el botón «Poner las 4 últimas en el Estado».
+
 ## 2026-11-30 (263)
 - **Correos del despacho de este proceso: ya no cuentan los correos del equipo** — pedido del usuario (los de Soporte, como «Proceso 2010-00398» de Sergio Herrera, salían como si fueran del despacho). Se dejan por fuera los enviados desde cuentas del equipo (@lexaraabogados.com o que coincidan con un colaborador) y los de RDL (su informe diario cita todos los procesos). Excepción: un **reenvío (RV:/FW:)** del equipo sí cuenta, porque suele ser la notificación del despacho reenviada a Gerencia.
 

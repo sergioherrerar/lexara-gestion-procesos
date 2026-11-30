@@ -50,6 +50,9 @@ function htmlLimpio(html){
   return String(html ?? "").replace(/&nbsp;/g, " ").split(String.fromCharCode(160)).join(" ");
 }
 
+const FUENTES = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Courier New'];
+const TAMANOS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
+
 export function RichTextEditor({ value, onChange, readOnly, alFinal }){
   const ref = useRef(null);
   const focusedRef = useRef(false);
@@ -83,6 +86,33 @@ export function RichTextEditor({ value, onChange, readOnly, alFinal }){
     onChange(htmlLimpio(ref.current.innerHTML));
   }
 
+  // Tipo de letra y tamaño (2026-12-01, pedido del usuario). Se aplican al texto SELECCIONADO (o a todo el cuadro si no hay nada seleccionado) como <span style="…">, que es lo que conservan
+  // las columnas de texto enriquecido. Al abrir una lista desplegable el cuadro pierde el foco, por eso la selección se guarda al presionar la lista y se restaura antes de aplicar.
+  const seleccionGuardada = useRef(null);
+  function guardarSeleccion(){
+    const sel = window.getSelection();
+    if(sel && sel.rangeCount && ref.current && ref.current.contains(sel.anchorNode)) seleccionGuardada.current = sel.getRangeAt(0).cloneRange();
+  }
+  function aplicarLetra(valor, tipo){
+    if(readOnly || !valor || !ref.current) return;
+    ref.current.focus();
+    const sel = window.getSelection();
+    if(seleccionGuardada.current){ sel.removeAllRanges(); sel.addRange(seleccionGuardada.current); }
+    if(!sel.rangeCount || sel.isCollapsed || !ref.current.contains(sel.anchorNode)) document.execCommand('selectAll', false);   // sin texto seleccionado: a todo el cuadro
+    document.execCommand('styleWithCSS', false, true);
+    if(tipo === 'fuente') document.execCommand('fontName', false, valor);
+    else{
+      document.execCommand('fontSize', false, '7');   // marca el texto; luego se cambia al tamaño exacto elegido
+      ref.current.querySelectorAll('span[style*="font-size"], font[size]').forEach(el => {
+        if(el.tagName === 'FONT'){ el.removeAttribute('size'); el.style.fontSize = valor; }
+        else if(/xxx-large|-webkit-xxx-large/.test(el.style.fontSize)) el.style.fontSize = valor;
+      });
+    }
+    document.execCommand('styleWithCSS', false, false);
+    seleccionGuardada.current = null;
+    onChange(htmlLimpio(ref.current.innerHTML));
+  }
+
   return (
     <div className="richtext">
       {!readOnly && (
@@ -91,6 +121,14 @@ export function RichTextEditor({ value, onChange, readOnly, alFinal }){
           <button type="button" title="Subrayado" onMouseDown={e => e.preventDefault()} onClick={() => exec('underline')}><u>S</u></button>
           <button type="button" title="Resaltar" onMouseDown={e => e.preventDefault()} onClick={() => exec('hiliteColor', '#fff3b0')}>Resaltar</button>
           <button type="button" title="Quitar formato" onMouseDown={e => e.preventDefault()} onClick={() => exec('removeFormat')}>Limpiar</button>
+          <select className="richtext-sel" aria-label="Tipo de letra" title="Tipo de letra del texto seleccionado (sin selección, de todo el cuadro)" value="" onMouseDown={guardarSeleccion} onChange={e => aplicarLetra(e.target.value, 'fuente')}>
+            <option value="">Tipo de letra</option>
+            {FUENTES.map(f => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
+          </select>
+          <select className="richtext-sel" aria-label="Tamaño de letra" title="Tamaño de letra del texto seleccionado (sin selección, de todo el cuadro)" value="" onMouseDown={guardarSeleccion} onChange={e => aplicarLetra(e.target.value, 'tamano')}>
+            <option value="">Tamaño</option>
+            {TAMANOS.map(t => <option key={t} value={t + 'pt'}>{t}</option>)}
+          </select>
         </div>
       )}
       <div

@@ -4,7 +4,8 @@ import { getAccount, crearBorradorConImagenesInline, firmaComoImagenInline } fro
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { stripHtml } from '../lib/graph';
 import { carpetaRDLDe, consultarCacheRDL } from '../lib/enlacesAuto';
-import { calcularAlertas } from '../lib/alertasProceso';
+import { calcularAlertas, ultimaActuacionEnHistorico } from '../lib/alertasProceso';
+import { estadoDesdeHistorico } from '../lib/historicoOrden';
 import AlertasDelProceso from './AlertasDelProceso';
 import { generarImpulsoProcesalWord, enviarBorradorImpulsoProcesalGraph, abrirCorreoImpulsoProcesal } from '../lib/formatoImpulsoProcesal';
 import { diasDesde } from '../hooks/useRevisiones';
@@ -567,7 +568,7 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
       )}
       {actsPrincipal && actsPrincipal.length > 0 && (
         <AlertasDelProceso alertas={alertas} rdlCargado={rdl.cargado} puedeComparar={String(principal || '').length >= 21} comparandoRdl={comparandoRdl} onComparar={compararConRDL} onUltimoAuto={() => abrirDriveRDL(principal)} cargandoAuto={cargandoDrive}
-          onImpulsoWord={impulsoWord} onImpulsoCorreo={impulsoCorreo} onActualizar={() => setPrevia(actsPrincipal)} canWrite={canWrite} />
+          onImpulsoWord={impulsoWord} onImpulsoCorreo={impulsoCorreo} onActualizar={() => setPrevia(actsPrincipal)} onEstadoDesdeHistorico={() => { const r = estadoDesdeHistorico(historico); if(r){ onActualizar({ historicoHtml: '', estado: r.estado, fechaEstado: r.fecha }); notify?.('Estado y Fecha último estado puestos con las ' + r.lineas + ' últimas actuaciones del Histórico. Presione «Guardar cambios» para guardarlo.', 'success'); } }} canWrite={canWrite} />
       )}
       {actsPrincipal && actsPrincipal.length > 0 && <CorreosDelProceso estado={correos} onBuscar={buscarCorreos} canWrite={canWrite} guardandoId={guardandoCorreoId} onGuardarAdjuntos={guardarAdjuntosCorreo} />}
       <div className="rama-fechas">
@@ -663,8 +664,13 @@ export default function RamaJudicialTab({ proceso, historico, estadoActual, fech
                     <>
                       <div className="rama-resumen">
                         <span>{p.totalActuaciones} actuaciones en la Rama{completando[rad] ? ` (cargando el resto: ${acts.length} de ${p.totalActuaciones}…)` : acts.length < p.totalActuaciones ? ` (se muestran las ${acts.length} más recientes: para ver todas hay que actualizar la consulta en Netlify)` : ''}.</span>
-                        {nuevas.length > 0 && <strong className="rama-hay-nuevas">{nuevas.length} {nuevas.length === 1 ? 'novedad' : 'novedades'} para el Histórico</strong>}
-                        {canWrite && (() => {
+                        {(() => {
+                          // Si la última actuación de fondo de la Rama ya está en el Histórico (igual o muy parecida), el proceso se marca como ACTUALIZADO.
+                          const dia = ultimaActuacionEnHistorico(acts, historico);
+                          if(dia.actualizada) return <span className="rama-al-dia rama-actualizada" title={'La última actuación de la Rama (' + fechaDMA(dia.ultima.fecha) + ' · ' + dia.ultima.nombre + ') ya está en el Histórico'}>✓ Actualizada: la última actuación ({fechaDMA(dia.ultima.fecha)} · {dia.ultima.nombre}) ya está en el Histórico</span>;
+                          return nuevas.length > 0 ? <strong className="rama-hay-nuevas">{nuevas.length} {nuevas.length === 1 ? 'novedad' : 'novedades'} para el Histórico</strong> : null;
+                        })()}
+                        {canWrite && !ultimaActuacionEnHistorico(acts, historico).actualizada && (() => {
                           const u = actualizacionDesdeRama(acts, historico, fechaEstado, estadoActual);
                           return u.hayCambios
                             ? <button type="button" className="btn-primary rama-btn" onClick={() => actualizarTodo(acts)} title="Agrega los renglones nuevos al Histórico y pone en Estado y Fecha Estado lo más reciente de la Rama">Actualizar Histórico y Estado{nuevas.length ? ` (${nuevas.length})` : ''}</button>

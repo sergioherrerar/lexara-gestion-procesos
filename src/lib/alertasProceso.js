@@ -1,7 +1,9 @@
 // Alertas dentro de la ficha del proceso (2026-11-30, pedido del usuario): lo que un abogado querría que el portal le avise al abrir la pestaña «Rama Judicial».
 // Son funciones puras sobre las actuaciones que ya trajo la Rama y los datos del portal; nada se escribe.
 import { resumenDeActuaciones, clasificarActuacion, audienciaRegistrada, terminoRegistrado } from './ramaResumen';
-import { actualizacionDesdeRama, esDeTramite, fechaDMA } from './ramaJudicial';
+import { actualizacionDesdeRama, esDeTramite, fechaDMA, yaEstaEnHistorico } from './ramaJudicial';
+import { renglonesDelHistorico, estadoDesdeHistorico } from './historicoOrden';
+import { estadoComoTexto } from './graph';
 
 const iso = v => String(v || '').slice(0, 10);
 function diasEntre(desdeISO, hastaISO){
@@ -9,6 +11,37 @@ function diasEntre(desdeISO, hastaISO){
   return Math.round((p(hastaISO) - p(desdeISO)) / 86400000);
 }
 const terminado = proceso => /termin/i.test(String(proceso && proceso.EstadoVT || ''));
+
+const PALABRAS_VACIAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'por', 'para', 'con', 'que', 'una', 'uno', 'sin', 'por']);
+const normT = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const tokensDe = s => new Set(normT(s).split(' ').filter(w => w.length > 2 && !PALABRAS_VACIAS.has(w)));
+function isoDeRenglon(texto){
+  const m = /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?!\d)/.exec(texto);
+  return m ? m[3] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0') : '';
+}
+/**
+ * ¿El Histórico ya trae la ÚLTIMA actuación de fondo de la Rama? Igual (misma fecha y nombre) o MUY parecida (misma fecha, o la de su registro, y la mayoría de las palabras en común).
+ * → { actualizada: bool, ultima: { fecha, nombre } | null }
+ */
+export function ultimaActuacionEnHistorico(acts, historico){
+  const fondo = (acts || []).filter(a => !esDeTramite(a) && a.fecha)
+    .slice().sort((a, b) => iso(b.fecha).localeCompare(iso(a.fecha)) || (b.consecutivo || 0) - (a.consecutivo || 0));
+  const u = fondo[0];
+  if(!u) return { actualizada: false, ultima: null };
+  const ultima = { fecha: iso(u.fecha), nombre: String(u.actuacion || '').trim() };
+  if(yaEstaEnHistorico(u, historico)) return { actualizada: true, ultima };
+  const dias = new Set([iso(u.fecha), iso(u.registro)].filter(Boolean));
+  const A = tokensDe(u.actuacion);
+  const parecida = renglonesDelHistorico(historico).some(r => {
+    if(!dias.has(isoDeRenglon(r.texto))) return false;
+    const B = tokensDe(r.texto.replace(/^\s*\d{1,2}[-/.]\d{1,2}[-/.]\d{4}/, ''));
+    if(!A.size || !B.size) return false;
+    let comunes = 0; A.forEach(w => { if(B.has(w)) comunes++; });
+    // muy parecida: la mitad de las palabras del más largo coinciden, o al menos 2 palabras y la mitad de las del más corto (el Histórico suele resumir la actuación)
+    return comunes / Math.max(A.size, B.size) >= 0.5 || (comunes >= 2 && comunes / Math.min(A.size, B.size) >= 0.5);
+  });
+  return { actualizada: parecida, ultima };
+}
 
 /**
  * → [{ id, nivel: 'alta' | 'media' | 'info', texto, accion?: 'impulso' | 'actualizar' | 'rdl' }], las más urgentes primero.
@@ -46,11 +79,15 @@ export function calcularAlertas({ acts, proceso, audiencias, terminos, hoy, hist
   // 4. Histórico / Estado desactualizados frente a la Rama
   try{
     const u = actualizacionDesdeRama(acts, historico, fechaEstado, estadoActual);
-    if(u.nuevas.length){
+    const alDia = ultimaActuacionEnHistorico(acts, historico);
+    if(u.nuevas.length && !alDia.actualizada){
       const ult = u.nuevas[u.nuevas.length - 1];
       alertas.push({ id: 'historico', nivel: 'media', accion: 'actualizar', texto: 'La Rama tiene ' + (u.nuevas.length === 1 ? '1 actuación nueva' : u.nuevas.length + ' actuaciones nuevas') + ' que no están en el Histórico (la más reciente, del ' + fechaDMA(iso(ult.fecha)) + ').' });
-    }else if(u.estado){
-      alertas.push({ id: 'estado', nivel: 'info', accion: 'actualizar', texto: 'El Estado y la Fecha último estado están atrasados frente a la última actuación de fondo de la Rama.' });
+    }
+    // El Estado y su fecha deben ser las 4 últimas actuaciones del Histórico
+    const e = estadoDesdeHistorico(historico, hoy);
+    if(e && (normT(estadoComoTexto(estadoActual)) !== normT(e.estado) || iso(fechaEstado) !== e.fecha)){
+      alertas.push({ id: 'estadoHistorico', nivel: 'info', accion: 'estadoHistorico', texto: 'El Estado y la Fecha último estado no coinciden con las 4 últimas actuaciones del Histórico (se actualizan solos al guardar el Histórico, o con el botón).' });
     }
   }catch(e){ /* sin esa alerta */ }
 
