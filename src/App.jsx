@@ -53,6 +53,8 @@ export default function App(){
   useEffect(() => { marcarCargaCorrecta(); }, []);
   // Vencimientos: carga de SharePoint lo cumplido y el calendario judicial (vacancias) al abrir el portal
   useEffect(() => { iniciarVencimientos(app.config, app.liveMode); }, [app.liveMode, app.config]);
+  // Pendientes mensuales de Daniel (informes de procesos judiciales): se crean solos desde el día 20 de cada mes
+  useEffect(() => { app.generarPendientesMensuales(); }, [app.liveMode, app.canWrite, app.pendientes.length, app.colaboradores.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Ocultar el menú lateral (pedido explícito del usuario 2026-09-01) — se
   // recuerda entre sesiones en localStorage, para no tener que volver a

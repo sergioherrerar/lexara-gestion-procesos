@@ -1,8 +1,9 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { crearBorradorSolicitudDocumento } from '../lib/correoSolicitudDocumento';
 import { INITIAL_CONFIG, SHAREPOINT_LISTS_CONFIG, DEMO_PROCESOS, DEMO_CLIENTES, DEMO_FACTURAS, DEMO_ORDENES_COMPRA, DEMO_COLABORADORES, DEMO_FORMAS_PAGO, DEMO_DESISTIMIENTOS, DEMO_TIPOS_ACCION, DEMO_TUTELAS, DEMO_TEMAS, DEMO_VALORES_ENTIDAD, DEMO_HORAS_EXTRAS, DEMO_VACACIONES_PERIODOS, DEMO_PROVEEDORES_GASTOS, DEMO_CUENTAS_COBRO_GASTOS, DEMO_PAGOS_POR_REALIZAR, DEMO_GASTOS, DEMO_TASAS_INTERES, DEMO_IPC, DEMO_AUDIENCIAS, DEMO_TERMINOS, DEMO_PENDIENTES, CALENDARIO_AUDIENCIAS_TERMINOS, RUTAS_CARPETAS_ENTIDAD } from '../config';
 import * as Graph from '../lib/graph';
 import { ordenarHistorico, estadoDesdeHistorico } from '../lib/historicoOrden';
+import { pendientesMensualesFaltantes } from '../lib/pendientesMensualesDaniel';
 import { canWrite as canWriteForColaborador, modulosPermitidosDe, MODULOS_DISPONIBLES } from '../lib/permissions';
 import { agruparVacacionesPorColaborador } from '../lib/vacaciones';
 import { construirCorreoSolicitudVacaciones, CORREO_GERENCIA, CORREO_SOPORTE } from '../lib/solicitudVacaciones';
@@ -2135,7 +2136,7 @@ export function useLexaraApp(){
   // se registran en consola) — sincronizar el calendario es un plus, no debe
   // impedir guardar el registro en sí.
   function crudGastos(listKey, itemsState, setItemsState, hooks={}){
-    async function crear(fields){
+    async function crear(fields, opciones){
       const nuevo = { id: 'tmp-' + Math.random().toString(36).slice(2), ...fields };
       if(liveMode){
         setSaving(true);
@@ -2148,7 +2149,7 @@ export function useLexaraApp(){
         setSaving(false);
       }
       setItemsState(prev => [...prev, nuevo]);
-      notify("Creado con éxito en Lexara", 'success');
+      if(!(opciones && opciones.silencioso)) notify("Creado con éxito en Lexara", 'success');
       // Bug real reportado por el usuario 2026-09-15: el evento de calendario
       // no se creaba y no había NINGÚN aviso — el error quedaba solo en la
       // consola del navegador. Ahora también avisa en el portal (advertencia,
@@ -2316,6 +2317,33 @@ export function useLexaraApp(){
     if((pendientes || []).some(p => p.Estado !== 'Terminado' && p.Pendiente === texto)) return null;
     return crearPendiente({ Pendiente: texto, PendienteDe: de, PendientePara: para, FechaPendiente: String(diaISO).slice(0, 10), Estado: 'Vigente', Observacion: 'Creado al enviar el correo «Pagos por realizar» a Gerencia.' });
   }
+  // Pendientes mensuales de Daniel (2026-12-01): desde 10 días antes de su vencimiento (el último día del mes; en diciembre, antes de la vacancia) se crean los informes de procesos judiciales de SOS, Grupo Colmédica, Colpatria y Famisanar (ver pendientesMensualesDaniel.js).
+  // Un candado en SharePoint (ADMINISTRACION/Vencimientos/pendientes-mensuales.json) evita que dos personas que abren el portal al tiempo los creen repetidos. Una vez por sesión y solo con sesión real y permiso de escritura.
+  const intentoPendientesMensuales = useRef(false);
+  async function generarPendientesMensuales(){
+    if(!liveMode || !canWrite || !config || intentoPendientesMensuales.current) return;
+    if(!(pendientes || []).length || !(colaboradores || []).length) return;   // todavía cargando: sin la lista no se sabe si ya existen
+    const d = new Date();
+    const hoy = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const faltantes = pendientesMensualesFaltantes({ hoy, pendientes, colaboradores });
+    intentoPendientesMensuales.current = true;
+    if(!faltantes.length) return;
+    const mes = hoy.slice(0, 7);
+    try{
+      const claim = (await Graph.leerArchivoVenc(config, 'pendientes-mensuales.json').catch(() => null)) || {};
+      const c = claim[mes];
+      if(c && (c.estado === 'listo' || (c.estado === 'creando' && Date.now() - new Date(c.fecha).getTime() < 10 * 60000))) return;   // ya se crearon (o los está creando otra persona)
+      const por = colaboradorActual?.Nombre || '';
+      await Graph.guardarArchivoVenc(config, 'pendientes-mensuales.json', { ...claim, [mes]: { estado: 'creando', por, fecha: new Date().toISOString() } });
+      let creados = 0;
+      for(const f of faltantes){
+        const r = await crearPendiente({ Pendiente: f.texto, PendienteDe: f.de, PendientePara: f.para, FechaPendiente: f.fecha, Estado: 'Vigente', Observacion: 'Pendiente mensual: se crea solo, 10 días antes de su vencimiento.' }, { silencioso: true });
+        if(r) creados++;
+      }
+      await Graph.guardarArchivoVenc(config, 'pendientes-mensuales.json', { ...claim, [mes]: { estado: creados === faltantes.length ? 'listo' : 'parcial', por, fecha: new Date().toISOString(), creados } });
+      if(creados) notify(creados + (creados === 1 ? ' pendiente mensual creado' : ' pendientes mensuales creados') + ' para ' + faltantes[0].para + ' (informes de procesos judiciales de SOS, Colmédica, Colpatria y Famisanar).', 'info');
+    }catch(err){ console.error('Pendientes mensuales de Daniel:', err); }
+  }
   const editarPendiente = crudPendientes.editar;
   const eliminarPendiente = crudPendientes.eliminar;
 
@@ -2361,7 +2389,7 @@ export function useLexaraApp(){
     audiencias, terminos, pendientes,
     crearAudiencia, editarAudiencia, eliminarAudiencia,
     crearTermino, editarTermino, eliminarTermino,
-    crearPendiente, editarPendiente, eliminarPendiente, asignarPagosAGerencia,
+    crearPendiente, editarPendiente, eliminarPendiente, asignarPagosAGerencia, generarPendientesMensuales,
     crearEventoCalendarioPersonalizado, listarOtrosEventosDelMes,
     currentFilter, setFilter: setCurrentFilter, searchQuery, setSearchQuery: setSearchQuery,
     onSearch: setSearchQuery,
