@@ -407,8 +407,8 @@ export default function RedesSocialesInforme({ liveMode, notify, esAdministrador
         <h3>Calendario de {MESES[mm - 1]} {anio}: lo programado frente a lo publicado</h3>
         <p className="save-hint" style={{margin:'0 0 8px'}}>Haz clic en una publicación para desplegar su nota de Bustral y sus estadísticas (y desde ahí ver el copy y los enlaces). «Programada» es la fecha que tiene la pieza en el calendario de Bustral. Aprobar u objetar se hace en Bustral con tu sesión: el enlace abre su calendario.{datos.bustralPanel && <> Las notas que dejó quien objetó cada pieza en Bustral se leyeron el {fechaLarga(datos.bustralPanel.leido)} y se actualizan al pedir «actualiza redes». Por aprobar hoy: {datos.bustralPanel.porAprobar}.</>}</p>
         <div className="redes-vista-cal" role="tablist" aria-label="Cómo ver el calendario">
-          <button type="button" role="tab" aria-selected={vistaCal === 'cuadricula'} className={vistaCal === 'cuadricula' ? 'activa' : ''} onClick={() => setVistaCal('cuadricula')}>Cuadrícula</button>
           <button type="button" role="tab" aria-selected={vistaCal === 'lista'} className={vistaCal === 'lista' ? 'activa' : ''} onClick={() => setVistaCal('lista')}>Lista con detalle</button>
+          <button type="button" role="tab" aria-selected={vistaCal === 'cuadricula'} className={vistaCal === 'cuadricula' ? 'activa' : ''} onClick={() => setVistaCal('cuadricula')}>Cuadrícula</button>
         </div>
         {vistaCal === 'cuadricula' && (vista.filas.length ? <RedesCalendarioGrid filas={vista.filas} mes={mes} onAbrir={abrir} /> : <p className="redes-vacio">No hay publicaciones ni programación de este mes en la última lectura de Bustral.</p>)}
         <div className="table-wrap" hidden={vistaCal !== 'lista'}>

@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (290)
+- **Redes sociales → Calendario: el botón «Lista con detalle» va primero y «Cuadrícula» después** (la vista que se abre por defecto sigue siendo la cuadrícula).
+
 ## 2026-12-01 (289)
 - **Vigilancia RDL: pestaña propia en Informes** (antes estaba dentro de Herramientas) y varias mejoras de fondo:
   - **El resultado se guarda.** Cada comparación queda en SharePoint (ADMINISTRACION/RDL) por mes: al volver a la pestaña se ve al instante lo último, con su fecha, sin repetir minutos de trabajo. El **Excel mensual de RDL también se recuerda**.
