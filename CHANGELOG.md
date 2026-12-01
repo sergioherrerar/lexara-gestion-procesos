@@ -2,6 +2,17 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (292)
+- **Redes sociales → «Lo más importante del mes»: tabla con el significado de los iconos**, al lado de la lista (debajo en pantallas angostas): ✓ verde = va bien, ! naranja = hay que atender o revisar, i gris = solo informa, con ejemplos de cuándo sale cada uno.
+
+## 2026-12-01 (291)
+- **Calendario maximizado, rediseñado:**
+  - **Corrige el desborde:** la columna del sábado se salía de la pantalla porque una palabra larga ensanchaba las columnas; ahora las 7 columnas siempre caben.
+  - **Ocupa toda la pantalla:** las semanas se reparten el alto disponible (y crecen si un día tiene muchos eventos).
+  - **Encabezado limpio:** los días con su nombre (Dom, Lun, Mar…) en letras pequeñas con una línea abajo, en vez de botones grises.
+  - **Hoy resaltado:** el número de hoy va en un círculo verde y la celda con borde marcado. (También corrige un error de antes: el día de hoy nunca se resaltaba, ni en el calendario pequeño.)
+  - **Más fácil de leer:** celdas blancas que solo se colorean cuando hay algo, fines de semana y días pasados más tenues, y eventos como tarjetas con la etiqueta de color (Audiencia, Término, Pendiente) y hasta dos líneas de texto. En pantallas angostas se oculta la etiqueta y queda el color del borde.
+
 ## 2026-12-01 (290)
 - **Redes sociales → Calendario: el botón «Lista con detalle» va primero y «Cuadrícula» después** (la vista que se abre por defecto sigue siendo la cuadrícula).
 

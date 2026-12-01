@@ -2793,3 +2793,63 @@
   .cob-seccion .rama-tabla td{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border:0;text-align:right}
   .cob-seccion .rama-tabla td::before{content:attr(data-label);font-weight:600;text-align:left;opacity:.7;flex:0 0 38%}
 }
+
+/* Calendario maximizado: rediseño (2026-12-01) — sin desborde, ocupa la pantalla, días con nombre, hoy resaltado, eventos más legibles */
+.mc-max .mini-calendario-diasemana-fila,
+.mc-max .mini-calendario-grid{grid-template-columns:repeat(7,minmax(0,1fr));}   /* minmax(0,…): una palabra larga ya no ensancha la columna y empuja el sábado fuera de la pantalla */
+.mc-max .mini-calendario-grid-area{flex:1; display:flex; flex-direction:column; min-height:0;}
+.mc-max .mini-calendario-grid{flex:1; grid-auto-rows:minmax(112px,auto); align-content:stretch;}
+.mc-max .mini-calendario-header{box-shadow:0 2px 8px rgba(0,0,0,.12);}
+.mc-max .mini-calendario-header span{font-size:24px; letter-spacing:.01em;}
+.mc-max .mini-calendario-leyenda{background:#fff; border-bottom:1px solid var(--gris-linea);}
+/* Encabezado de los días: texto plano en mayúsculas pequeñas, con una línea abajo (antes eran botones grises de forma de gota) */
+.mc-max .mini-calendario-diasemana{background:none; border:none; border-bottom:2px solid var(--gris-linea); border-radius:0; width:100%; margin:0; padding:4px 0 8px; font-size:12.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--texto-suave);}
+.mc-max .mini-calendario-diasemana.finde{color:#8a948f;}
+/* Celdas: fondo blanco, el color solo cuando hay algo; fines de semana y días pasados más tenues */
+.mc-max .mini-calendario-celda{background:#fff; border:1px solid var(--gris-linea); padding:8px 8px 6px; cursor:pointer; transition:box-shadow .12s ease, border-color .12s ease;}
+.mc-max .mini-calendario-celda:hover:not(.vacia){background:#fbfcfb; border-color:#9bb7ac; box-shadow:0 2px 8px rgba(0,73,65,.12);}
+.mc-max .mini-calendario-celda.domingo, .mc-max .mini-calendario-celda.sabado{background:#f3f5f3;}
+.mc-max .mini-calendario-celda.pasado:not(.con-audiencia):not(.con-termino):not(.con-pendiente):not(.con-otro):not(.festivo){background:#f8f9f8;}
+.mc-max .mini-calendario-celda.pasado .numero{opacity:.55;}
+.mc-max .mini-calendario-celda.pasado .mc-eventos{opacity:.8;}
+.mc-max .mini-calendario-celda.festivo{background:#fbe4e2; border-color:#efc2bd;}
+.mc-max .mini-calendario-celda.con-audiencia{border-color:#a8dcc2;}
+.mc-max .mini-calendario-celda.con-termino{border-color:#f1c9a4;}
+.mc-max .mini-calendario-celda.con-pendiente{border-color:#bcd0ee;}
+.mc-max .mini-calendario-celda.con-otro{border-color:#ecd78f;}
+/* Hoy: número en círculo verde y borde marcado */
+.mc-max .mini-calendario-celda.hoy{border:2px solid var(--verde-oscuro); box-shadow:0 0 0 3px rgba(0,73,65,.12);}
+.mc-max .mini-calendario-celda.hoy .numero{display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; padding:0 6px; border-radius:999px; background:var(--verde-oscuro); color:#fff; opacity:1;}
+.mc-max .mini-calendario-celda .numero{font-size:16px; align-self:flex-start;}
+/* Eventos: tarjetas con etiqueta de color, hasta dos líneas de texto */
+.mc-max .mc-eventos{gap:4px;}
+.mc-max .mc-ev{font-size:12.5px; line-height:1.3; padding:3px 7px; border-radius:6px; border-left-width:4px; background:rgba(255,255,255,.92); box-shadow:0 1px 2px rgba(0,0,0,.08); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word;}
+.mc-max .mc-ev b{font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; margin-right:5px;}
+.mc-max .mc-ev--audiencia b{color:#157a52;} .mc-max .mc-ev--termino b{color:#b3590a;} .mc-max .mc-ev--pendiente b{color:#2f5fa8;} .mc-max .mc-ev--otro b{color:#8a6d0b;}
+.mc-max .mc-ev--festivo{background:transparent; box-shadow:none; border-left:none; padding-left:0; font-size:12px;}
+.mc-max .mini-calendario-celda.seleccionado{box-shadow:inset 0 0 0 3px var(--verde-oscuro);}
+@media (max-width:1100px){   /* pantallas angostas: la etiqueta (Término, Audiencia…) se oculta y queda el color del borde, como dice la leyenda */
+  .mc-max .mini-calendario-grid{grid-auto-rows:minmax(92px,auto);}
+  .mc-max .mc-ev{font-size:11.5px; -webkit-line-clamp:3;}
+  .mc-max .mc-ev b{display:none;}
+}
+@media (max-width:700px){
+  .mc-max .mini-calendario-diasemana{font-size:10.5px; letter-spacing:.03em;}
+  .mc-max .mini-calendario-grid{grid-auto-rows:minmax(76px,auto);}
+  .mc-max .mc-ev b{display:none;}
+  .mc-max .mc-ev{-webkit-line-clamp:3;}
+}
+.mc-max .mc-ev--festivo{display:block; -webkit-line-clamp:unset; overflow:visible;}
+
+/* Resumen del mes de Redes: tabla con el significado de los iconos, al lado de la lista (2026-12-01) */
+.redes-resumen-cuerpo{display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,320px); gap:18px; align-items:start;}
+.redes-resumen-cuerpo ul{margin-top:10px;}
+.redes-leyenda{margin-top:10px; border:1px solid var(--gris-linea); border-radius:10px; background:#fafaf8; padding:8px 10px;}
+.redes-leyenda table{width:100%; border-collapse:collapse; font-size:12.5px;}
+.redes-leyenda caption{text-align:left; font-weight:700; color:var(--verde-oscuro); font-size:12.5px; padding:0 0 6px;}
+.redes-leyenda th{text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--texto-suave); padding:2px 6px 4px; border-bottom:1px solid var(--gris-linea);}
+.redes-leyenda td{padding:7px 6px; vertical-align:top; border-bottom:1px solid #eceeea; line-height:1.35;}
+.redes-leyenda tr:last-child td{border-bottom:none;}
+.redes-leyenda td:first-child{width:34px;}
+.redes-leyenda td span:not(.redes-punto):not(.redes-punto-ico){color:var(--texto-suave);}
+@media (max-width:900px){ .redes-resumen-cuerpo{grid-template-columns:1fr;} }

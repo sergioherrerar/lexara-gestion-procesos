@@ -131,7 +131,8 @@ export default function MiniCalendarioAudienciasTerminos({
   function isoDelDia(d){
     return `${cursor.anio}-${String(cursor.mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
   }
-  const hoyISO = soloFechaISO(hoy);
+  // Hoy en fecha LOCAL (antes se tomaba el texto de la fecha, que no es AAAA-MM-DD, y «hoy» nunca se resaltaba)
+  const hoyISO = hoy.getFullYear() + "-" + String(hoy.getMonth() + 1).padStart(2, "0") + "-" + String(hoy.getDate()).padStart(2, "0");
 
   function cambiarMes(delta){
     setCursor(c => {
@@ -216,7 +217,7 @@ export default function MiniCalendarioAudienciasTerminos({
           .mini-calendario-grid-area, ya sin el encabezado adentro) empieza
           justo en la primera fila de números. */}
       <div className="mini-calendario-diasemana-fila">
-        {DIAS_SEMANA.map((d,i) => <div key={i} className="mini-calendario-diasemana">{d}</div>)}
+        {DIAS_SEMANA.map((d,i) => <div key={i} className={"mini-calendario-diasemana" + (i === 0 || i === 6 ? ' finde' : '')} title={DIAS_LARGO[i]}>{maximizado ? DIAS_LARGO[i].slice(0, 3) : d}</div>)}
       </div>
       <div className="mini-calendario-grid-area">
         {/* Sábado/domingo sombreados como una franja continua (2026-09-22,
@@ -271,7 +272,7 @@ export default function MiniCalendarioAudienciasTerminos({
             <button
               type="button"
               key={i}
-              className={"mini-calendario-celda" + (esFestivo ? ' festivo' : '') + (tipoEvento ? ' con-' + tipoEvento : '') + (esDomingo ? ' domingo' : '') + (esSabado ? ' sabado' : '') + (esHoy ? ' hoy' : '') + (esSeleccionado ? ' seleccionado' : '')}
+              className={"mini-calendario-celda" + (esFestivo ? ' festivo' : '') + (tipoEvento ? ' con-' + tipoEvento : '') + (esDomingo ? ' domingo' : '') + (esSabado ? ' sabado' : '') + (esHoy ? ' hoy' : '') + (iso < hoyISO ? ' pasado' : '') + (esSeleccionado ? ' seleccionado' : '')}
               onClick={() => elegirDia(iso)}
               title={titulo || undefined}
             >
