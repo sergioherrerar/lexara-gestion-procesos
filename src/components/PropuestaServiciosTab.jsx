@@ -1,5 +1,9 @@
 import { buscarClienteDePropuesta } from '../lib/propuestasAceptadas';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePropuestas, recargarPropuestas } from '../hooks/usePropuestas';
+import { honorariosSugeridos, pesosDeSalarios, salariosDe, resumenPropuestas, solicitudRespondida } from '../lib/propuestasGestion';
+import { revisarRespuestas } from '../lib/propuestasRespuestas';
+import { leerArchivoPropMeta, guardarArchivoPropMeta, leerArchivoCobros } from '../lib/graph';
 import { IconTextButton } from './IconButton';
 import membrete from '../assets/Membrete Lexara.png';   // el membrete real de Lexara (el mismo de los PDF del portal)
 import { getAccount, crearBorradorConImagenesInline, firmaComoImagenInline, firmaHtml, mensajeError, guardarCopiaPropuesta, etiquetaPropuesta, listarPropuestas, actualizarPropuesta, leerCorreosBandeja, leerCuerpoCorreo, crearRespuestaBorrador } from '../lib/graph';
@@ -43,7 +47,7 @@ const GRID = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(24
 
 // «Propuestas enviadas» (2026-11-27): lo guardado en ADMINISTRACION/Propuestas/_datos al crear cada correo. Estados: creada → aceptada (la confirma una persona) → proceso creado. «Crear proceso» abre el formulario de proceso
 // nuevo ya lleno con los datos de la propuesta; al GUARDARLO se crea la carpeta del proceso y el PDF de la propuesta se copia a su «0. Contrato».
-const ESTADO_PROPUESTA = { creada: ['Creada', 'badge-gris'], respondida: ['Respondida', 'badge-naranja'], aceptada: ['Aceptada', 'badge-naranja'], 'proceso-creado': ['Proceso creado', 'badge-verde'] };
+const ESTADO_PROPUESTA = { creada: ['Creada', 'badge-gris'], respondida: ['Respondida', 'badge-naranja'], aceptada: ['Aceptada', 'badge-naranja'], 'proceso-creado': ['Proceso creado', 'badge-verde'], reemplazada: ['Reemplazada', 'badge-gris'] };
 const dmaP = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
 export function procesoDesdePropuesta(p, clientes){
   const rad23 = String(p.numeroProceso || '').replace(/\D/g, '');
@@ -59,99 +63,189 @@ export function procesoDesdePropuesta(p, clientes){
   if(/demandante/i.test(p.rol || '')) o.ParteActuamos = 'Demandante'; else if(/demandad/i.test(p.rol || '')) o.ParteActuamos = 'Demandado';
   return o;
 }
-function PropuestasEnviadas({ config, liveMode, notify, canWrite, clientes, onCrearProceso }){
-  const [lista, setLista] = useState(null);
+const pesos = n => '$ ' + Math.round(n).toLocaleString('es-CO');
+const nombreMes = m => { const [a, x] = String(m).split('-').map(Number); return ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][x - 1] + ' ' + a; };
+const diasDesde = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || '')); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
+function vistaPropuestas(){ try{ const v = localStorage.getItem('lexara.propuestas.enviadas.vista'); if(v === 'tabla' || v === 'tarjetas') return v; }catch(e){ /* sin almacenamiento */ } return (typeof window !== 'undefined' && window.innerWidth < 700) ? 'tarjetas' : 'tabla'; }
+
+function PropuestasEnviadas({ config, liveMode, notify, canWrite, clientes, onCrearProceso, onUsarBase }){
+  const { lista } = usePropuestas({ activo: liveMode, config, liveMode });
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
   const [abierta, setAbierta] = useState(false);
+  const [vista, setVista] = useState(vistaPropuestas);
+  const [verReemplazadas, setVerReemplazadas] = useState(false);
+  const [trabajando, setTrabajando] = useState('');
+  const yaRevisado = useRef(false);
+  const cambiarVista = v => { setVista(v); try{ localStorage.setItem('lexara.propuestas.enviadas.vista', v); }catch(e){ /* sin almacenamiento */ } };
+
+  // Lee la lista y revisa si algún cliente respondió (solo lee el correo de Gerencia; lo que se guarda es el aviso en el archivo de datos de la propuesta).
   async function cargar(){
     if(!liveMode) return;
     setCargando(true); setError('');
     try{
-      let propuestas = await listarPropuestas(config);
-      // ¿Alguien respondió? Se busca en el correo de Gerencia, en el mismo hilo (conversación) de cada propuesta que sigue «Creada» o «Respondida». Solo lee; lo que se guarda es el aviso en el archivo de datos de la propuesta.
-      const vigilar = propuestas.filter(p => p.conversacion && (p.estado === 'creada' || p.estado === 'respondida' || !p.estado));
-      if(vigilar.length){
-        try{
-          const desde = vigilar.map(p => String(p.creadoEn || p.fecha).slice(0, 10)).sort()[0];
-          const correos = await leerCorreosBandeja(CORREO_GERENCIA_ACCESO || 'gerencia@lexaraabogados.com', desde);
-          const nuevas = [];
-          for(const p of vigilar){
-            const r = respuestaDePropuesta(p, correos);
-            if(!r || (p.respuesta && p.respuesta.correoId === r.correo.id)) continue;
-            const respuesta = { tipo: r.tipo, correoId: r.correo.id, fecha: r.correo.fecha, de: r.correo.remitenteNombre || r.correo.remitente, asunto: r.correo.asunto, resumen: String(r.correo.resumen || '').slice(0, 300), enlace: r.correo.enlace || '', total: r.total };
-            try{ const nuevo = await actualizarPropuesta(config, p.numero, { estado: 'respondida', respuesta }); propuestas = propuestas.map(x => x.numero === p.numero ? nuevo : x); nuevas.push({ p, tipo: r.tipo }); }catch(e){ console.error(e); }
-          }
-          nuevas.forEach(n => notify?.(n.tipo === 'aceptacion' ? 'El cliente respondió a la propuesta ' + n.p.numero + ' y parece que la ACEPTÓ. Revise el correo y confirme la aceptación.' : 'El cliente respondió a la propuesta ' + n.p.numero + '. Revise el correo.', 'info'));
-        }catch(e){ console.error(e); setError('No se pudo revisar si hubo respuestas en el correo de Gerencia: ' + mensajeError(e)); }
-      }
-      setLista(propuestas);
+      const propuestas = await recargarPropuestas(config);
+      try{
+        const r = await revisarRespuestas(config, propuestas, { silencioso: false });
+        if(r.nuevas.length) await recargarPropuestas(config);
+        r.nuevas.forEach(n => notify?.(n.tipo === 'aceptacion' ? 'El cliente respondió a la propuesta ' + n.p.numero + ' y parece que la ACEPTÓ. Revise el correo y confirme la aceptación.' : 'El cliente respondió a la propuesta ' + n.p.numero + '. Revise el correo.', 'info'));
+      }catch(e){ console.error(e); setError('No se pudo revisar si hubo respuestas en el correo de Gerencia: ' + mensajeError(e)); }
     }
     catch(err){ console.error(err); setError(mensajeError(err)); }
     finally{ setCargando(false); }
   }
-  useEffect(() => { if(abierta && lista === null) cargar(); }, [abierta]);   // eslint-disable-line react-hooks/exhaustive-deps
-  async function aceptar(p){
-    try{ await actualizarPropuesta(config, p.numero, { estado: 'aceptada', aceptadaEl: new Date().toISOString().slice(0, 10) }); notify?.('Propuesta ' + p.numero + ' marcada como aceptada.', 'success'); await cargar(); }
-    catch(err){ notify?.('No se pudo marcar la propuesta: ' + mensajeError(err), 'error'); }
+  useEffect(() => { if(abierta && !yaRevisado.current){ yaRevisado.current = true; cargar(); } }, [abierta]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function cambiar(p, cambios, aviso){
+    try{ await actualizarPropuesta(config, p.numero, cambios); if(aviso) notify?.(aviso, 'success'); await recargarPropuestas(config); }
+    catch(err){ notify?.('No se pudo cambiar la propuesta: ' + mensajeError(err), 'error'); }
   }
-  async function reabrir(p){
-    try{ await actualizarPropuesta(config, p.numero, { estado: 'creada', aceptadaEl: '' }); await cargar(); }
-    catch(err){ notify?.('No se pudo cambiar el estado: ' + mensajeError(err), 'error'); }
-  }
+  const aceptar = p => cambiar(p, { estado: 'aceptada', aceptadaEl: new Date().toISOString().slice(0, 10) }, 'Propuesta ' + p.numero + ' marcada como aceptada.');
+  const reabrir = p => cambiar(p, { estado: 'creada', aceptadaEl: '' });
   function crearProceso(p){
     if(!p.pdfItemId) notify?.('Esta propuesta no tiene el PDF guardado: se crea el proceso pero no se copiará nada a «0. Contrato».', 'info');
     onCrearProceso?.(procesoDesdePropuesta(p, clientes), p.pdfItemId ? { numero: p.numero, etiqueta: p.etiqueta || etiquetaPropuesta(p.fecha), pdf: p.pdf, pdfItemId: p.pdfItemId, pdfDriveId: p.pdfDriveId, honorarios: p.honorarios } : { numero: p.numero, etiqueta: p.etiqueta || etiquetaPropuesta(p.fecha), honorarios: p.honorarios });
     notify?.('Se abrió el formulario del proceso nuevo con los datos de la propuesta ' + p.numero + '. Revíselo y presione Guardar: ahí se crea el proceso, su carpeta, su forma de pago con los honorarios de la propuesta y se copia la propuesta a «0. Contrato».', 'info');
   }
-  const pendientes = (lista || []).filter(p => p.estado !== 'proceso-creado').length;
+  // Borrador de seguimiento: un correo nuevo, SIN enviar, en los Borradores de Gerencia, para preguntar si ya revisaron la propuesta. Queda anotado en la propuesta (así deja de avisar por 7 días).
+  async function seguimiento(p){
+    if(!getAccount()){ notify?.('El borrador se crea en el Outlook de Gerencia al iniciar sesión con Microsoft; en el modo demo no hay buzón.', 'info'); return; }
+    setTrabajando(p.numero);
+    try{
+      const firma = await firmaComoImagenInline('gerencia').catch(() => null);
+      const ent = String(p.entidad || p.cliente || '').trim();
+      const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const fo = p.formulario || {};
+      const proceso = p.numeroProceso ? ` en el proceso ${p.tipoProceso ? p.tipoProceso.toLowerCase() + ' ' : ''}No. ${p.numeroProceso}` : '';
+      const htmlBody = `<html><body style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#1c2624;">` +
+        `<p>${esc(saludoCorreo(fo.tratamiento || 'Señores', fo.atteNombre || ''))}</p>` +
+        `<p>Queremos saber si tuvieron oportunidad de revisar la propuesta de servicios profesionales que les enviamos el ${esc(dmaP(p.fecha))} para la representación judicial de ${esc(ent)}${esc(proceso)}. Si necesitan algún ajuste o tienen alguna inquietud, con gusto la atendemos.</p>` +
+        `<p>Quedamos atentos.</p><p>Cordial saludo,</p>` + (firma ? firmaHtml('gerencia', 'cid:' + firma.cid) : '') + `</body></html>`;
+      const r = await crearBorradorConImagenesInline({ to: p.correoPara ? [p.correoPara] : [], subject: `Seguimiento – Propuesta de servicios profesionales – ${ent}${p.numeroProceso ? ' – proceso ' + p.numeroProceso : ''}`, htmlBody, imagenes: firma ? [firma] : [], adjuntos: [], categorias: ['Propuesta de servicios (seguimiento)'], buzon: CORREO_GERENCIA_ACCESO, caerAlBuzonPropio: true });
+      await actualizarPropuesta(config, p.numero, { seguimientos: [...(p.seguimientos || []), new Date().toISOString().slice(0, 10)] });
+      await recargarPropuestas(config);
+      notify?.(r.enBuzonPropio ? '⚠ No pude crear el borrador en ' + CORREO_GERENCIA_ACCESO + '. Quedó en TUS Borradores: revísalo y cambia el «De» a Gerencia si tienes permiso.' : '✓ Borrador de seguimiento creado en los Borradores de ' + CORREO_GERENCIA_ACCESO + (p.correoPara ? ', para ' + p.correoPara : ' (sin destinatario: agrégalo)') + '. Revíselo y envíelo: no se envía solo.', r.enBuzonPropio ? 'info' : 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo crear el borrador de seguimiento: ' + mensajeError(err), 'error'); }
+    finally{ setTrabajando(''); }
+  }
+
+  const visibles = useMemo(() => (lista || []).filter(p => verReemplazadas || p.estado !== 'reemplazada'), [lista, verReemplazadas]);
+  const nReemplazadas = (lista || []).filter(p => p.estado === 'reemplazada').length;
+  const pendientes = (lista || []).filter(p => p.estado !== 'proceso-creado' && p.estado !== 'reemplazada').length;
   const respondidas = (lista || []).filter(p => p.estado === 'respondida').length;
+  const resumen = useMemo(() => resumenPropuestas(lista), [lista]);
+
+  const acciones = p => (
+    <>
+      {p.pdfWebUrl && <a className="btn-secondary rama-btn" href={p.pdfWebUrl} target="_blank" rel="noopener noreferrer">Ver PDF</a>}
+      {p.estado === 'respondida' && p.respuesta && p.respuesta.enlace && <a className="btn-secondary rama-btn" href={p.respuesta.enlace} target="_blank" rel="noopener noreferrer">Ver la respuesta</a>}
+      {canWrite && (p.estado === 'creada' || p.estado === 'respondida') && <button type="button" className="rama-btn rama-btn--crear" onClick={() => aceptar(p)} title="Confírmela cuando el cliente haya aceptado la propuesta">{p.estado === 'respondida' && p.respuesta && p.respuesta.tipo === 'aceptacion' ? 'Confirmar aceptación' : 'Marcar aceptada'}</button>}
+      {canWrite && p.estado === 'creada' && <button type="button" className="rama-btn" onClick={() => seguimiento(p)} disabled={trabajando === p.numero} title="Crea en los Borradores de Gerencia un correo para preguntar si ya revisaron la propuesta (no se envía solo)">{trabajando === p.numero ? 'Creando…' : 'Borrador de seguimiento'}</button>}
+      {canWrite && p.estado === 'aceptada' && <><button type="button" className="rama-btn rama-btn--crear" onClick={() => crearProceso(p)} title="Abre el formulario de proceso nuevo con los datos de la propuesta; no guarda nada hasta Guardar">Crear proceso</button><button type="button" className="rama-mas" onClick={() => reabrir(p)}>quitar «aceptada»</button></>}
+      {canWrite && p.estado !== 'reemplazada' && onUsarBase && <button type="button" className="rama-btn" onClick={() => onUsarBase(p, { corregir: false })} title="Abre el formulario con los datos de esta propuesta (por ejemplo, para el mismo cliente en otro proceso)">Usar como base</button>}
+      {canWrite && (p.estado === 'creada' || p.estado === 'respondida') && onUsarBase && <button type="button" className="rama-btn" onClick={() => onUsarBase(p, { corregir: true })} title="Abre el formulario con esta propuesta para corregirla: al crear el correo nuevo, esta queda como «Reemplazada»">Corregir y reenviar</button>}
+    </>
+  );
+  const estadoDe = p => {
+    const [txt, cls] = ESTADO_PROPUESTA[p.estado] || ESTADO_PROPUESTA.creada;
+    const d = (p.estado === 'creada' || !p.estado) ? diasDesde((p.seguimientos || []).slice(-1)[0] || p.creadoEn || p.fecha) : null;
+    return (
+      <>
+        <span className={'badge ' + cls}>{txt}</span>
+        {d != null && <span className={'badge badge-' + (d >= 15 ? 'rojo' : d >= 7 ? 'naranja' : 'gris')} style={{ marginLeft: 6 }} title={'Días desde el envío' + ((p.seguimientos || []).length ? ' o el último seguimiento' : '')}>{d} {d === 1 ? 'día' : 'días'}</span>}
+        {(p.seguimientos || []).length > 0 && <><br /><span className="rama-res-suave">{(p.seguimientos || []).length === 1 ? '1 seguimiento' : (p.seguimientos || []).length + ' seguimientos'} · el último {dmaP((p.seguimientos || []).slice(-1)[0])}</span></>}
+        {p.estado === 'proceso-creado' && p.procesoRadicado ? <><br /><span className="rama-res-suave">{p.procesoRadicado}</span></> : null}
+        {p.estado === 'reemplazada' && p.reemplazadaPor ? <><br /><span className="rama-res-suave">por {p.reemplazadaPor}</span></> : null}
+        {p.estado === 'respondida' && p.respuesta ? <><br /><strong>{p.respuesta.tipo === 'aceptacion' ? 'Parece una ACEPTACIÓN' : 'El cliente respondió'}</strong><br /><span className="rama-res-suave">{dmaP(String(p.respuesta.fecha).slice(0, 10))} · {p.respuesta.de}<br />«{p.respuesta.asunto}»</span></> : null}
+      </>
+    );
+  };
+  const procesoDe = p => <>{[p.tipoProceso, p.numeroProceso].filter(Boolean).join(' · ') || '—'}{p.demandante || p.demandado ? <><br /><span className="rama-res-suave">{[p.demandante, p.demandado].filter(Boolean).join(' vs. ')}</span></> : null}</>;
+  const salarios = p => { const s = salariosDe(p); return s > 0 ? <strong>{String(Math.round(s * 10) / 10).replace('.', ',')} salarios</strong> : <span className="rama-res-suave">—</span>; };
+
   return (
     <section className="rama-seccion" style={{ margin: '0 0 16px' }}>
       <button type="button" className="cob-cab" onClick={() => setAbierta(v => !v)} aria-expanded={abierta}>
-        <strong>Propuestas enviadas</strong>{lista && <span className={'badge ' + (pendientes ? 'badge-naranja' : 'badge-verde')}>{lista.length}{pendientes ? ' · ' + pendientes + ' sin proceso' : ''}</span>}{respondidas > 0 && <span className="badge badge-alerta">{respondidas} {respondidas === 1 ? 'respondida' : 'respondidas'}</span>}
+        <strong>Propuestas enviadas</strong>{lista && <span className={'badge ' + (pendientes ? 'badge-naranja' : 'badge-verde')}>{lista.length - nReemplazadas}{pendientes ? ' · ' + pendientes + ' sin proceso' : ''}</span>}{respondidas > 0 && <span className="badge badge-alerta">{respondidas} {respondidas === 1 ? 'respondida' : 'respondidas'}</span>}
         <span className="cob-mas">{abierta ? 'ocultar' : 'ver'}</span>
       </button>
       {abierta && (
         <div style={{ marginTop: 8 }}>
-          <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>Cada vez que usa «Crear correo con la propuesta», el portal guarda una copia del PDF en <strong>Administración Lexara → ADMINISTRACION → Propuestas</strong> con un número (PS-año-consecutivo). Cuando el cliente la acepte, márquela como aceptada y use «Crear proceso»: al guardar el proceso nuevo se crea su carpeta en SharePoint y la propuesta se copia a su <strong>0. Contrato</strong>.</p>
+          <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>Cada vez que usa «Crear correo con la propuesta», el portal guarda una copia del PDF en <strong>Administración Lexara → ADMINISTRACION → Propuestas</strong> con un número (PS-año-consecutivo). Cuando el cliente la acepte, márquela como aceptada y use «Crear proceso»: al guardar el proceso nuevo se crea su carpeta en SharePoint y la propuesta se copia a su <strong>0. Contrato</strong>. Si una propuesta lleva 7 días sin respuesta, avisa en la campana y puede crear el borrador de seguimiento.</p>
           {!liveMode && <div className="empty-state empty-state-compact">En el modo demo no hay SharePoint: aquí aparecerán las propuestas guardadas.</div>}
-          {liveMode && <div style={{ marginBottom: 8 }}><button type="button" className="btn-secondary rama-btn" onClick={cargar} disabled={cargando}>{cargando ? 'Leyendo…' : 'Actualizar la lista'}</button></div>}
+          <div className="venc-filtros">
+            {liveMode && <button type="button" className="btn-secondary rama-btn" onClick={cargar} disabled={cargando}>{cargando ? 'Leyendo…' : 'Actualizar la lista'}</button>}
+            {nReemplazadas > 0 && <label className="venc-check"><input type="checkbox" checked={verReemplazadas} onChange={e => setVerReemplazadas(e.target.checked)} /> Ver las reemplazadas ({nReemplazadas})</label>}
+            <span className="correo-vista" role="group" aria-label="Forma de ver">
+              <button type="button" className={'rama-chip' + (vista === 'tarjetas' ? ' activo' : '')} aria-pressed={vista === 'tarjetas'} onClick={() => cambiarVista('tarjetas')}>Tarjetas</button>
+              <button type="button" className={'rama-chip' + (vista === 'tabla' ? ' activo' : '')} aria-pressed={vista === 'tabla'} onClick={() => cambiarVista('tabla')}>Tabla</button>
+            </span>
+          </div>
           {error && <div className="rama-error" role="alert"><strong>No se pudo leer la lista.</strong> {error}</div>}
           {lista && lista.length === 0 && <div className="empty-state empty-state-compact">Todavía no hay propuestas guardadas. Aparecen al crear el primer correo con la propuesta.</div>}
-          {lista && lista.length > 0 && (
-            <div className="table-wrap"><table className="rama-tabla"><thead><tr><th>Propuesta</th><th>Fecha</th><th>Cliente</th><th>Proceso</th><th>Estado</th><th></th></tr></thead>
-              <tbody>{lista.map(p => {
-                const [txt, cls] = ESTADO_PROPUESTA[p.estado] || ESTADO_PROPUESTA.creada;
-                return (
-                  <tr key={p.numero} className={p.estado === 'respondida' ? 'rama-importante' : ''}>
-                    <td><strong>{p.etiqueta || etiquetaPropuesta(p.fecha)}</strong><br /><span className="rama-res-suave">{p.numero}</span></td><td className="rama-fecha">{dmaP(p.fecha)}</td><td>{p.entidad || p.cliente}</td>
-                    <td>{[p.tipoProceso, p.numeroProceso].filter(Boolean).join(' · ') || '—'}{p.demandante || p.demandado ? <><br /><span className="rama-res-suave">{[p.demandante, p.demandado].filter(Boolean).join(' vs. ')}</span></> : null}</td>
-                    <td><span className={'badge ' + cls}>{txt}</span>{p.estado === 'proceso-creado' && p.procesoRadicado ? <><br /><span className="rama-res-suave">{p.procesoRadicado}</span></> : null}
-                      {p.estado === 'respondida' && p.respuesta ? <><br /><strong>{p.respuesta.tipo === 'aceptacion' ? 'Parece una ACEPTACIÓN' : 'El cliente respondió'}</strong><br /><span className="rama-res-suave">{dmaP(String(p.respuesta.fecha).slice(0, 10))} · {p.respuesta.de}<br />«{p.respuesta.asunto}»</span></> : null}</td>
-                    <td className="rama-acc">
-                      {p.pdfWebUrl && <a className="btn-secondary rama-btn" href={p.pdfWebUrl} target="_blank" rel="noopener noreferrer">Ver PDF</a>}
-                      {p.estado === 'respondida' && p.respuesta && p.respuesta.enlace && <a className="btn-secondary rama-btn" href={p.respuesta.enlace} target="_blank" rel="noopener noreferrer">Ver la respuesta</a>}
-                      {canWrite && (p.estado === 'creada' || p.estado === 'respondida') && <button type="button" className="rama-btn rama-btn--crear" onClick={() => aceptar(p)} title="Confírmela cuando el cliente haya aceptado la propuesta">{p.estado === 'respondida' && p.respuesta && p.respuesta.tipo === 'aceptacion' ? 'Confirmar aceptación' : 'Marcar aceptada'}</button>}
-                      {canWrite && p.estado === 'aceptada' && <><button type="button" className="rama-btn rama-btn--crear" onClick={() => crearProceso(p)} title="Abre el formulario de proceso nuevo con los datos de la propuesta; no guarda nada hasta Guardar">Crear proceso</button><button type="button" className="rama-mas" onClick={() => reabrir(p)}>quitar «aceptada»</button></>}
-                    </td>
-                  </tr>
-                );
-              })}</tbody></table></div>
+          {resumen.length > 0 && (
+            <details style={{ margin: '4px 0 12px' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Resumen por mes</summary>
+              <div className="table-wrap"><table className="rama-tabla">
+                <thead><tr><th>Mes</th><th className="rama-num">Enviadas</th><th className="rama-num">Aceptadas</th><th className="rama-num">% aceptación</th><th className="rama-num">Días hasta aceptar</th><th className="rama-num">Salarios propuestos</th><th className="rama-num">Salarios aceptados</th></tr></thead>
+                <tbody>{resumen.map(m => (
+                  <tr key={m.mes}><td>{nombreMes(m.mes)}</td><td className="rama-num">{m.enviadas}</td><td className="rama-num">{m.aceptadas}</td><td className="rama-num">{m.tasa}%</td><td className="rama-num">{m.diasPromedio == null ? '—' : m.diasPromedio}</td>
+                    <td className="rama-num">{String(Math.round(m.salariosPropuestos * 10) / 10).replace('.', ',')}</td><td className="rama-num">{String(Math.round(m.salariosAceptados * 10) / 10).replace('.', ',')}</td></tr>))}</tbody>
+              </table></div>
+            </details>
           )}
+          {visibles.length > 0 && (vista === 'tarjetas' ? (
+            <div className="correo-tarjetas">
+              {visibles.map(p => (
+                <article key={p.numero} className={'correo-tarjeta' + (p.estado === 'respondida' ? ' rama-importante' : '') + (p.estado === 'reemplazada' ? ' rama-atendido' : '')}>
+                  <div className="correo-tarjeta-cab"><strong>{p.etiqueta || etiquetaPropuesta(p.fecha)}</strong><span className="rama-res-suave">{p.numero}</span><span className="rama-fecha">{dmaP(p.fecha)}</span></div>
+                  <div className="correo-tarjeta-proceso"><strong>{p.entidad || p.cliente}</strong></div>
+                  <div className="correo-tarjeta-detectado">{procesoDe(p)}</div>
+                  <div>{salarios(p)}</div>
+                  <div>{estadoDe(p)}</div>
+                  <div className="correo-tarjeta-acciones">{acciones(p)}</div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="table-wrap"><table className="rama-tabla"><thead><tr><th>Propuesta</th><th>Fecha</th><th>Cliente</th><th>Proceso</th><th className="rama-num">Honorarios</th><th>Estado</th><th></th></tr></thead>
+              <tbody>{visibles.map(p => (
+                <tr key={p.numero} className={(p.estado === 'respondida' ? 'rama-importante' : '') + (p.estado === 'reemplazada' ? ' rama-atendido' : '')}>
+                  <td><strong>{p.etiqueta || etiquetaPropuesta(p.fecha)}</strong><br /><span className="rama-res-suave">{p.numero}</span></td><td className="rama-fecha">{dmaP(p.fecha)}</td><td>{p.entidad || p.cliente}</td>
+                  <td>{procesoDe(p)}</td><td className="rama-num">{salarios(p)}</td><td>{estadoDe(p)}</td>
+                  <td className="rama-acc">{acciones(p)}</td>
+                </tr>))}</tbody></table></div>
+          ))}
         </div>
       )}
     </section>
   );
 }
+
 // «Solicitudes de propuesta recibidas» (2026-11-27): busca en el correo de Gerencia los correos que piden una propuesta de honorarios; «Usar esta solicitud» llena el formulario con lo que dice el correo y,
 // al crear el correo, la propuesta se deja como RESPUESTA en ese mismo hilo (borrador, nunca se envía sola).
-function SolicitudesRecibidas({ liveMode, notify, onUsar, seleccionada }){
+// Mejora 2026-12-01: las que ya tienen propuesta (por el hilo del correo) o se descartaron no vuelven a salir; se pueden ver con «Ver las ya atendidas».
+function SolicitudesRecibidas({ liveMode, notify, onUsar, seleccionada, propuestas, config, canWrite }){
   const [abierta, setAbierta] = useState(false);
   const [lista, setLista] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [usando, setUsando] = useState('');
   const [error, setError] = useState('');
+  const [descartadas, setDescartadas] = useState({});   // id del correo -> { por, fecha }: las que se marcaron «No aplica» (se guardan en SharePoint para todo el equipo)
+  const [verAtendidas, setVerAtendidas] = useState(false);
+  useEffect(() => {
+    if(!liveMode || !config) return undefined;
+    let vivo = true;
+    leerArchivoPropMeta(config, 'solicitudes-descartadas.json').catch(() => null).then(d => { if(vivo && d && typeof d === 'object' && !Array.isArray(d)) setDescartadas(d); });
+    return () => { vivo = false; };
+  }, [liveMode, config]);
+  async function marcarDescartada(m, descartar){
+    const sig = { ...descartadas };
+    if(descartar) sig[m.id] = { por: (getAccount() && getAccount().name) || '', fecha: new Date().toISOString() }; else delete sig[m.id];
+    setDescartadas(sig);
+    try{ if(liveMode && config) await guardarArchivoPropMeta(config, 'solicitudes-descartadas.json', sig); }
+    catch(err){ notify?.('Se marcó en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); }
+  }
   async function buscar(){
     if(!liveMode){ notify?.('En el modo demo no hay buzón de Gerencia.', 'info'); return; }
     setCargando(true); setError('');
@@ -174,30 +268,38 @@ function SolicitudesRecibidas({ liveMode, notify, onUsar, seleccionada }){
     finally{ setUsando(''); }
   }
   const dma = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+  const estadoDe = m => (descartadas[m.id] ? 'descartada' : (solicitudRespondida(m, propuestas) ? 'respondida' : ''));
+  const pendientes = (lista || []).filter(m => !estadoDe(m));
+  const atendidas = (lista || []).filter(m => estadoDe(m));
+  const visibles = verAtendidas ? lista || [] : pendientes;
   return (
     <section className="rama-seccion" style={{ margin: '0 0 16px' }}>
       <button type="button" className="cob-cab" onClick={() => setAbierta(v => !v)} aria-expanded={abierta}>
-        <strong>Solicitudes de propuesta recibidas</strong>{lista && <span className={'badge ' + (lista.length ? 'badge-naranja' : 'badge-verde')}>{lista.length}</span>}
+        <strong>Solicitudes de propuesta recibidas</strong>{lista && <span className={'badge ' + (pendientes.length ? 'badge-naranja' : 'badge-verde')}>{pendientes.length}</span>}
         <span className="cob-mas">{abierta ? 'ocultar' : 'ver'}</span>
       </button>
       {abierta && (
         <div style={{ marginTop: 8 }}>
-          <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>Correos de los últimos 45 días en Gerencia donde un cliente pide una propuesta de honorarios. «Usar esta solicitud» llena el formulario con lo que dice el correo (quién lo pide, su cargo, el proceso y las partes); <strong>revíselo y corríjalo</strong>. Al crear el correo, la propuesta queda como <strong>respuesta en ese mismo hilo</strong>, como borrador: no se envía sola.</p>
-          <div style={{ marginBottom: 8 }}><button type="button" className="btn-secondary rama-btn" onClick={buscar} disabled={cargando}>{cargando ? 'Buscando…' : 'Buscar de nuevo'}</button></div>
+          <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>Correos de los últimos 45 días en Gerencia donde un cliente pide una propuesta de honorarios. «Usar esta solicitud» llena el formulario con lo que dice el correo (quién la pide, su cargo, el proceso y las partes); revise los datos antes de crear el correo. Las que ya tienen propuesta o marcó como «No aplica» no vuelven a salir.</p>
+          <div className="venc-filtros">
+            <button type="button" className="btn-secondary rama-btn" onClick={buscar} disabled={cargando}>{cargando ? 'Buscando…' : 'Buscar de nuevo'}</button>
+            {atendidas.length > 0 && <label className="venc-check"><input type="checkbox" checked={verAtendidas} onChange={e => setVerAtendidas(e.target.checked)} /> Ver las ya atendidas ({atendidas.length})</label>}
+          </div>
           {error && <div className="rama-error" role="alert"><strong>No se pudo leer el correo.</strong> {error}</div>}
-          {lista && lista.length === 0 && <div className="empty-state empty-state-compact">No encontré solicitudes de propuesta en los últimos 45 días.</div>}
-          {lista && lista.length > 0 && (
+          {lista && visibles.length === 0 && <div className="empty-state empty-state-compact">{atendidas.length ? 'No hay solicitudes pendientes: todas ya tienen propuesta o están marcadas como «No aplica».' : 'No encontré solicitudes de propuesta en los últimos 45 días.'}</div>}
+          {lista && visibles.length > 0 && (
             <div className="table-wrap"><table className="rama-tabla"><thead><tr><th>Recibido</th><th>De</th><th>Asunto</th><th></th></tr></thead>
-              <tbody>{lista.map(m => (
-                <tr key={m.id} className={seleccionada && seleccionada.id === m.id ? 'rama-importante' : ''}>
+              <tbody>{visibles.map(m => { const est = estadoDe(m); return (
+                <tr key={m.id} className={(seleccionada && seleccionada.id === m.id ? 'rama-importante' : '') + (est ? ' rama-atendido' : '')}>
                   <td className="rama-fecha">{dma(m.fecha)}</td><td>{m.remitenteNombre || m.remitente}</td>
-                  <td className="rama-nota"><strong>{m.asunto}</strong><br /><span className="rama-res-suave">{m.resumen.slice(0, 150)}{m.resumen.length > 150 ? '…' : ''}</span></td>
+                  <td className="rama-nota"><strong>{m.asunto}</strong>{est && <> <span className="badge badge-gris">{est === 'respondida' ? 'Ya tiene propuesta' : 'No aplica'}</span></>}<br /><span className="rama-res-suave">{m.resumen.slice(0, 150)}{m.resumen.length > 150 ? '…' : ''}</span></td>
                   <td className="rama-acc">
-                    <button type="button" className="rama-btn rama-btn--crear" onClick={() => usar(m)} disabled={!!usando}>{usando === m.id ? 'Leyendo…' : (seleccionada && seleccionada.id === m.id ? 'Volver a llenar' : 'Usar esta solicitud')}</button>
+                    {est !== 'respondida' && <button type="button" className="rama-btn rama-btn--crear" onClick={() => usar(m)} disabled={!!usando}>{usando === m.id ? 'Leyendo…' : (seleccionada && seleccionada.id === m.id ? 'Volver a usar' : 'Usar esta solicitud')}</button>}
+                    {canWrite && est === '' && <button type="button" className="rama-btn" onClick={() => marcarDescartada(m, true)} title="No es una solicitud para nosotros o ya no hace falta: deja de salir en la lista (para todo el equipo)">No aplica</button>}
+                    {canWrite && est === 'descartada' && <button type="button" className="rama-btn" onClick={() => marcarDescartada(m, false)}>Volver a mostrar</button>}
                     {m.enlace && <a className="btn-secondary rama-btn" href={m.enlace} target="_blank" rel="noopener noreferrer">Abrir correo</a>}
                   </td>
-                </tr>
-              ))}</tbody></table></div>
+                </tr>); })}</tbody></table></div>
           )}
         </div>
       )}
@@ -205,12 +307,50 @@ function SolicitudesRecibidas({ liveMode, notify, onUsar, seleccionada }){
   );
 }
 function bytesDeBase64(b64){ const bin = atob(b64); const u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+const LLAVE_BORRADOR = 'lexara.propuesta.borrador';
+const mismosHonorarios = (a, b) => JSON.stringify((a || []).map(h => [h.etapa, String(h.salarios).replace(',', '.')])) === JSON.stringify((b || []).map(h => [h.etapa, String(h.salarios).replace(',', '.')]));
 export default function PropuestaServiciosTab({ clientes, liveMode, notify, config, canWrite = true, onCrearProceso }){
   const [f, setF] = useState(inicial);
+  const { lista: listaProp } = usePropuestas({ activo: liveMode, config, liveMode });
+  const [versionDe, setVersionDe] = useState('');   // número de la propuesta que se está corrigiendo (al crear el correo nuevo, esa queda «Reemplazada»)
+  const [parametros, setParametros] = useState(null);   // salario mínimo por año (el mismo de Etapas por cobrar)
+  const [borrador, setBorrador] = useState(() => { try{ const j = JSON.parse(localStorage.getItem(LLAVE_BORRADOR) || 'null'); return j && j.f ? j : null; }catch(e){ return null; } });
+  useEffect(() => { if(!liveMode || !config) return; leerArchivoCobros(config, 'parametros.json').then(p => setParametros(p)).catch(() => {}); }, [liveMode, config]);
   const [editado, setEditado] = useState({ asunto: null, presentacion: null, concepto: null, servicios: null });   // texto escrito a mano (null = el automático)
   const [ocupado, setOcupado] = useState('');
   const [solicitud, setSolicitud] = useState(null);   // correo de solicitud al que se va a responder: { id, conversacion, asunto, remitenteNombre, fecha }
   const poner = (campo, valor) => setF(prev => ({ ...prev, [campo]: valor }));
+  // Borrador automático (2026-12-01): lo que se va escribiendo se guarda en este navegador; si se sale de la pestaña, al volver se puede restaurar. Se borra al crear el correo.
+  const hayContenido = !!(f.entidad.trim() || f.demandante.trim() || f.demandado.trim() || f.numeroProceso.trim() || f.atteNombre.trim());
+  useEffect(() => {
+    if(!hayContenido) return undefined;
+    const t = setTimeout(() => { try{ localStorage.setItem(LLAVE_BORRADOR, JSON.stringify({ f, editado, solicitud, versionDe, guardado: new Date().toISOString() })); }catch(e){ /* sin almacenamiento */ } }, 800);
+    return () => clearTimeout(t);
+  }, [f, editado, solicitud, versionDe, hayContenido]);
+  function limpiarBorrador(){ try{ localStorage.removeItem(LLAVE_BORRADOR); }catch(e){ /* sin almacenamiento */ } setBorrador(null); }
+  function restaurarBorrador(){
+    if(!borrador) return;
+    setF({ ...inicial(), ...borrador.f }); setEditado(borrador.editado || { asunto: null, presentacion: null, concepto: null, servicios: null }); setSolicitud(borrador.solicitud || null); setVersionDe(borrador.versionDe || '');
+    setBorrador(null); notify?.('Borrador restaurado.', 'success');
+  }
+  function empezarDeNuevo(){
+    if(hayContenido && !window.confirm('Se borra lo que hay en el formulario para empezar una propuesta en blanco. ¿Continuar?')) return;
+    setF(inicial()); setEditado({ asunto: null, presentacion: null, concepto: null, servicios: null }); setSolicitud(null); setVersionDe(''); limpiarBorrador();
+  }
+  // «Usar como base» / «Corregir y reenviar» (desde Propuestas enviadas): abre el formulario con los datos de esa propuesta
+  function usarBase(p, { corregir }){
+    const base = inicial();
+    const form = p.formulario
+      ? { ...base, ...p.formulario, fecha: HOY() }
+      : { ...base, clienteSel: p.cliente || '', entidad: p.entidad || '', entidadCorta: p.entidadCorta || base.entidadCorta, correoPara: p.correoPara || '', tipoProceso: p.tipoProceso || base.tipoProceso, numeroProceso: p.numeroProceso || '', demandante: p.demandante || '', demandado: p.demandado || '', despacho: p.despacho || '', rol: p.rol || base.rol, fecha: HOY(),
+          honorarios: Array.isArray(p.honorarios) && p.honorarios.length ? p.honorarios.map(h => filaHonorarios(h.etapa, h.salarios)) : base.honorarios };
+    setF(form);
+    setEditado(p.textosEditados && typeof p.textosEditados === 'object' ? { asunto: null, presentacion: null, concepto: null, servicios: null, ...p.textosEditados } : { asunto: null, presentacion: null, concepto: null, servicios: null });
+    setVersionDe(corregir ? p.numero : '');
+    setSolicitud(corregir && p.solicitudId ? { id: p.solicitudId, conversacion: p.conversacion || '', asunto: p.solicitudAsunto || '', remitenteNombre: p.solicitante || '', fecha: '' } : null);
+    notify?.(corregir ? 'Formulario abierto con la propuesta ' + p.numero + ' para corregirla: al crear el correo nuevo, esa queda como «Reemplazada».' : 'Formulario abierto con los datos de la propuesta ' + p.numero + '. Cambie lo que haga falta.', 'success');
+    try{ window.scrollTo({ top: 0, behavior: 'smooth' }); }catch(e){ /* sin scroll */ }
+  }
 
   const listaClientes = useMemo(() => (clientes || []).map(c => String(c.RazonSocial || c.Nombre || '').trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es')), [clientes]);
   const asuntoAuto = textoAsunto({ entidad: f.entidad, rol: f.rol, vinculada: f.vinculada, tipoProceso: f.tipoProceso, numeroProceso: f.numeroProceso, demandante: f.demandante, demandado: f.demandado, despacho: f.despacho });
@@ -244,7 +384,7 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
     setF(prev => ({
       ...prev, clienteSel: cli || prev.clienteSel, entidad: d.entidad || prev.entidad, entidadCorta: d.entidadCorta || prev.entidadCorta, tratamiento: d.tratamiento || prev.tratamiento,
       atteNombre: d.atteNombre || prev.atteNombre, atteCargo: d.atteCargo || prev.atteCargo, correoPara: d.correoPara || prev.correoPara,
-      tipoProceso: d.tipoProceso || prev.tipoProceso, numeroProceso: d.numeroProceso || prev.numeroProceso, demandante: d.demandante || prev.demandante, demandado: d.demandado || prev.demandado, rol: d.rol || prev.rol,
+      tipoProceso: d.tipoProceso || prev.tipoProceso, numeroProceso: d.numeroProceso || prev.numeroProceso, demandante: d.demandante || prev.demandante, demandado: d.demandado || prev.demandado, despacho: d.despacho || prev.despacho, rol: d.rol || prev.rol,
     }));
     setEditado(prev => ({ ...prev, asunto: null, presentacion: null }));
     setSolicitud({ id: m.id, conversacion: m.conversacion || '', asunto: m.asunto, remitenteNombre: m.remitenteNombre || m.remitente, fecha: m.fecha });
@@ -282,9 +422,11 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
         try{
           copia = await guardarCopiaPropuesta(config, {
             cliente: ent, fechaISO: f.fecha || HOY(), bytes: bytesDeBase64(adjunto.base64),
-            datos: { cliente: f.clienteSel, entidad: ent, entidadCorta: f.entidadCorta, correoPara: f.correoPara, tipoProceso: f.tipoProceso, numeroProceso: f.numeroProceso, demandante: f.demandante, demandado: f.demandado, despacho: f.despacho, rol: f.rol, honorarios: f.honorarios, solicitudId: solicitud ? solicitud.id : '', conversacion: solicitud ? solicitud.conversacion : '', solicitudAsunto: solicitud ? solicitud.asunto : '', solicitante: solicitud ? solicitud.remitenteNombre : '' },
+            datos: { formulario: f, textosEditados: editado, reemplaza: versionDe || '', cliente: f.clienteSel, entidad: ent, entidadCorta: f.entidadCorta, correoPara: f.correoPara, tipoProceso: f.tipoProceso, numeroProceso: f.numeroProceso, demandante: f.demandante, demandado: f.demandado, despacho: f.despacho, rol: f.rol, honorarios: f.honorarios, solicitudId: solicitud ? solicitud.id : '', conversacion: solicitud ? solicitud.conversacion : '', solicitudAsunto: solicitud ? solicitud.asunto : '', solicitante: solicitud ? solicitud.remitenteNombre : '' },
           });
           adjunto.nombre = copia.nombre;
+          if(versionDe) actualizarPropuesta(config, versionDe, { estado: 'reemplazada', reemplazadaPor: copia.numero }).catch(e => console.error(e));
+          recargarPropuestas(config).catch(() => {});
         }catch(err){ console.error(err); avisoCopia = ' (No se pudo guardar la copia en Propuestas: ' + mensajeError(err) + ')'; }
       }
       const asuntoCorreo = `Propuesta de servicios profesionales – ${ent}${f.numeroProceso ? ' – proceso ' + f.numeroProceso : ''}`;
@@ -300,12 +442,13 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
           const htmlAntes = htmlBody.replace(/^[\s\S]*?<body[^>]*>/i, '').replace(/<\/body>[\s\S]*$/i, '');
           const rr = await crearRespuestaBorrador({ buzon: CORREO_GERENCIA_ACCESO, mensajeId: solicitud.id, htmlAntes, imagenes: firma ? [firma] : [], adjuntos: [adjunto], categorias: ['Propuesta de servicios (borrador)'] });
           if(copia && (rr.conversationId || solicitud.conversacion)) actualizarPropuesta(config, copia.numero, { conversacion: rr.conversationId || solicitud.conversacion }).catch(e => console.error(e));
-          notify?.('✓ Respuesta creada en los Borradores de ' + CORREO_GERENCIA_ACCESO + ' dentro del hilo «' + solicitud.asunto + '», con la propuesta adjunta. Revísela y envíela.' + (copia ? ' Copia guardada en ADMINISTRACION/Propuestas como «' + copia.nombre + '».' : '') + avisoCopia + (rr.imagenesFallidas && rr.imagenesFallidas.length ? ' (No se pudo poner la firma como imagen.)' : ''), 'success');
+          limpiarBorrador(); setVersionDe(''); notify?.('✓ Respuesta creada en los Borradores de ' + CORREO_GERENCIA_ACCESO + ' dentro del hilo «' + solicitud.asunto + '», con la propuesta adjunta. Revísela y envíela.' + (copia ? ' Copia guardada en ADMINISTRACION/Propuestas como «' + copia.nombre + '».' : '') + avisoCopia + (rr.imagenesFallidas && rr.imagenesFallidas.length ? ' (No se pudo poner la firma como imagen.)' : ''), 'success');
           return;
         }catch(err){ console.error(err); notify?.('No se pudo crear la respuesta en el hilo (' + mensajeError(err) + '). Se crea un correo nuevo con la propuesta.', 'info'); }
       }
       const r = await crearBorradorConImagenesInline({ to: f.correoPara.trim() ? [f.correoPara.trim()] : [], subject: asuntoCorreo, htmlBody, imagenes: firma ? [firma] : [], adjuntos: [adjunto], categorias: ['Propuesta de servicios (borrador)'], buzon: CORREO_GERENCIA_ACCESO, caerAlBuzonPropio: true });
       if(copia && r.conversationId) actualizarPropuesta(config, copia.numero, { conversacion: r.conversationId }).catch(e => console.error(e));
+      limpiarBorrador(); setVersionDe('');
       notify?.(r.enBuzonPropio
         ? '⚠ No pude crear el borrador en ' + CORREO_GERENCIA_ACCESO + '. Quedó en TUS Borradores con la propuesta adjunta: revísalo y cambia el «De» a Gerencia si tienes permiso.'
         : '✓ Borrador creado en los Borradores de ' + CORREO_GERENCIA_ACCESO + ' con la propuesta en PDF adjunta' + (f.correoPara.trim() ? ', dirigido a ' + f.correoPara.trim() : ' (sin destinatario: agrégalo)') + '. Revísalo y envíalo.' + (copia ? ' Copia guardada en ADMINISTRACION/Propuestas como «' + copia.nombre + '».' : '') + avisoCopia, r.enBuzonPropio ? 'info' : 'success');
@@ -323,9 +466,14 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
 
   return (
     <div className="field-section">
-      <SolicitudesRecibidas liveMode={liveMode} notify={notify} onUsar={usarSolicitud} seleccionada={solicitud} />
+      {borrador && !hayContenido && (
+        <div className="rama-hist-aviso" style={{ marginBottom: 12 }}><span><strong>Hay un borrador guardado</strong> del {String(borrador.guardado || '').slice(0, 10).split('-').reverse().join('-')}{borrador.f && borrador.f.entidad ? ' (' + borrador.f.entidad + ')' : ''}: lo que había escrito antes de salir.</span>
+          <button type="button" className="rama-btn rama-btn--crear" onClick={restaurarBorrador}>Restaurar</button><button type="button" className="rama-btn" onClick={limpiarBorrador}>Descartar</button></div>
+      )}
+      {versionDe && <div className="rama-hist-aviso" style={{ marginBottom: 12 }}><span><strong>Está corrigiendo la propuesta {versionDe}.</strong> Al crear el correo, la propuesta nueva toma su lugar y {versionDe} queda como «Reemplazada».</span><button type="button" className="rama-btn" onClick={() => setVersionDe('')}>Dejar de corregir</button></div>}
+      <SolicitudesRecibidas liveMode={liveMode} notify={notify} onUsar={usarSolicitud} seleccionada={solicitud} propuestas={listaProp} config={config} canWrite={canWrite} />
       {solicitud && <div className="rama-hist-aviso" style={{ marginBottom: 12 }}><span><strong>Esta propuesta responderá al correo «{solicitud.asunto}»</strong> de {solicitud.remitenteNombre}, en el mismo hilo (como borrador). <button type="button" className="rama-mas" onClick={() => setSolicitud(null)}>no responder a ese correo, crear uno nuevo</button></span></div>}
-      <PropuestasEnviadas config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} clientes={clientes} onCrearProceso={onCrearProceso} />
+      <PropuestasEnviadas config={config} liveMode={liveMode} notify={notify} canWrite={canWrite} clientes={clientes} onCrearProceso={onCrearProceso} onUsarBase={usarBase} />
       <p className="rama-fuente">Arma la propuesta de servicios profesionales con el modelo de la última (Aliansalud 2026-00062): carta, portafolio, honorarios por etapas, condiciones, clientes, equipo de trabajo y firma de la representante legal. Como es una propuesta, no se necesitan datos de un proceso del portal: elige el cliente de la lista o escribe otra entidad, y llena el proceso y las partes que se conozcan. Todos los textos se pueden ajustar.</p>
       {Acciones()}
 
@@ -416,6 +564,21 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
         <button type="button" className="btn-secondary rama-btn" onClick={() => setF(prev => ({ ...prev, honorarios: [...prev.honorarios, filaHonorarios('Contestacion', 1)] }))}>+ Agregar etapa</button>
         <strong>Total: {totalSalarios > 0 ? textoSalarios(totalSalarios, true) : '—'}</strong>
       </div>
+      {(() => {
+        const eq = totalSalarios > 0 ? pesosDeSalarios(totalSalarios, f.fecha, parametros) : null;
+        const sug = honorariosSugeridos(listaProp, [f.entidad, f.clienteSel]);
+        return (
+          <>
+            {eq && <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>≈ <strong>{pesos(eq.pesos)}</strong> con el salario mínimo de {eq.anio} ({pesos(eq.valor)}). Es solo una referencia para usted: la carta va en salarios mínimos.</p>}
+            {sug && !mismosHonorarios(sug.honorarios, f.honorarios) && (
+              <div className="rama-hist-aviso" style={{ marginBottom: 10 }}>
+                <span>A <strong>{String(f.entidad || f.clienteSel).trim()}</strong> ya se le propuso en <strong>{sug.p.etiqueta || sug.p.numero}</strong>{sug.p.estado === 'aceptada' || sug.p.estado === 'proceso-creado' ? ' (aceptada)' : ''}: {sug.honorarios.map(h => etiquetaEtapa(h.etapa) + ' ' + String(h.salarios).replace('.', ',')).join(' · ')}.</span>
+                <button type="button" className="rama-btn" onClick={() => setF(prev => ({ ...prev, honorarios: sug.honorarios.map(h => filaHonorarios(h.etapa, h.salarios)) }))}>Usar estos honorarios</button>
+              </div>
+            )}
+          </>
+        );
+      })()}
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, marginBottom: 10 }}>
         <input type="checkbox" checked={f.cambioCompetencia} onChange={e => poner('cambioCompetencia', e.target.checked)} />
         Incluir el cobro adicional si el proceso cambia de competencia o de jurisdicción:
@@ -445,7 +608,7 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
       </div></div>
       </div>
 
-      {Acciones()}
+      <div className="prop-acciones-fijas">{Acciones()}{hayContenido && <button type="button" className="rama-btn" onClick={empezarDeNuevo} title="Borra el formulario para empezar una propuesta en blanco">Empezar de nuevo</button>}</div>
     </div>
   );
 }

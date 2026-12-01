@@ -142,7 +142,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   }
   // Avisos de propuestas: «Crear proceso» para Soporte, Administrador/Jefe y quien tenga cargo de procesos (Daniel); «Confirmar aceptación» solo para Soporte y quienes ven al equipo (la confirma Gerencia).
   const esDeProcesos = !!nombre && (colaboradores || []).some(c => claveNombre(c.Nombre) === claveNombre(nombre) && /procesos/i.test(String(c.Cargo || '')));
-  const propuestas = useAlertasPropuestas({ activo: !esDemo, config, liveMode: !esDemo, nombre, procesos, verConfirmar: esSoporte || !!puedeVerEquipo });
+  const propuestas = useAlertasPropuestas({ activo: !esDemo, config, liveMode: !esDemo, nombre, procesos, verConfirmar: esSoporte || !!puedeVerEquipo, puedeRevisar: esSoporte && !esDemo });
   const filasPropuestas = useMemo(() => propuestas.filas.filter(f => esSoporte || !!puedeVerEquipo || (esDeProcesos && f.etiqueta === 'Crear proceso')), [propuestas.filas, esSoporte, puedeVerEquipo, esDeProcesos]);
   // Avisos de Vigilancia RDL: Soporte y quienes ven al equipo. Soporte, además, hace la comparación diaria en segundo plano (sin ventanas).
   const rdl = useAlertasRDL({ activo: !esDemo && (esSoporte || !!puedeVerEquipo), config, liveMode: !esDemo, nombre, procesos, puedeComparar: esSoporte && !esDemo, urlRama: config && config.RAMA_JUDICIAL_URL });

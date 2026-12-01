@@ -3689,6 +3689,24 @@ export async function armarAnexosDeCobro(config, rutasEntidad, orden, procesos){
 }
 
 // Lista de propuestas (los archivos de datos de «Propuestas/_datos»), de la más reciente a la más antigua.
+// Archivos sueltos de la carpeta de propuestas (2026-12-01): p. ej. solicitudes-descartadas.json (las solicitudes marcadas «No aplica»).
+export async function leerArchivoPropMeta(config, nombre){
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    const token = await getGraphToken();
+    const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_PROPUESTAS).replace(/%2F/g, '/') + '/' + encodeURIComponent(nombre) + ':/content', { headers: { Authorization: 'Bearer ' + token } });
+    if(res.status === 404) return null;
+    if(!res.ok) throw new Error('Graph ' + res.status + ' al leer «' + nombre + '»');
+    return await res.json();
+  }catch(err){ if(/^Graph 404/.test(err.message || '')) return null; throw err; }
+}
+export async function guardarArchivoPropMeta(config, nombre, objeto){
+  const driveId = await resolverDriveIdRaiz(config);
+  let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
+  for(const seg of RUTA_PROPUESTAS.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
+  const res = await subirContenido(driveId, padre, nombre, JSON.stringify(objeto), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
+}
 export async function listarPropuestas(config){
   const driveId = await resolverDriveIdRaiz(config);
   let url = '/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_PROPUESTAS + '/_datos').replace(/%2F/g, '/') + ':/children?$select=id,name,@microsoft.graph.downloadUrl&$top=200';
