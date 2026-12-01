@@ -14,6 +14,7 @@ import OrdenesCompraView from './components/OrdenesCompraView';
 import VencimientosView from './components/VencimientosView';
 import SetupView from './components/SetupView';
 import ProcesoDrawer from './components/ProcesoDrawer';
+import CrearProcesoOpcionesModal from './components/CrearProcesoOpcionesModal';
 import ClienteDrawer from './components/ClienteDrawer';
 import FacturaDrawer from './components/FacturaDrawer';
 import OrdenCompraDrawer from './components/OrdenCompraDrawer';
@@ -356,11 +357,13 @@ export default function App(){
         </Suspense>
       </div>
 
+      {app.opcionesCreacion && <CrearProcesoOpcionesModal updates={app.opcionesCreacion.updates} propuesta={app.propuestaDelDraft} liveMode={app.liveMode} formasPago={app.formasPago} verificarRDL={app.estadoVigilanciaRDL} onConfirmar={app.confirmarCreacionProceso} onCancelar={app.cancelarCreacionProceso} />}
       <ProcesoDrawer
         proceso={app.activeProceso}
         procesosLista={app.procesos}
         onNavegarProceso={id => app.openProceso(id, { viewOnly: app.procesoViewOnly })}
         requestConfirm={app.requestConfirm}
+        onPedirVigilanciaRDL={app.solicitarVigilanciaRDL}
         pestanaInicial={pestanaProceso}
         onRamaVista={rama.marcarVista}
         revisiones={revisiones.revisiones}

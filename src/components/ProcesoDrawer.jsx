@@ -296,7 +296,7 @@ function renderGenericField(key, type, form, setField, canWrite){
 }
 const EMPTY_NEW_CLIENTE = {RazonSocial:"", Nit:"", Direccion:"", Telefono:"", Correo:""};
 
-export default function ProcesoDrawer({ procesosLista, onNavegarProceso, requestConfirm, pestanaInicial, onRamaVista, revisiones, onMarcarRevisado, novedadesIds, onCrearPendiente, pendientes, miNombre, proceso, clientes, colaboradores, facturas, ordenesCompra, formasPago, desistimientos, audiencias, terminos, tiposAccion, liveMode, onClose, onSave, onNavigateAway, onCreateCliente, onOpenFactura, onPrintFactura, onCreateFactura, onOpenOrdenCompra, onPrintOrdenCompra, onCreateOrdenCompra, onOpenFormaPago, onCreateFormaPago, onOpenDesistimiento, onCreateDesistimiento, onCrearAudiencia, onEditarAudiencia, onEliminarAudiencia, onCrearTermino, onEditarTermino, onEliminarTermino, onCreateTipoTermino, saving, canWrite = true, config, notify }){
+export default function ProcesoDrawer({ onPedirVigilanciaRDL, procesosLista, onNavegarProceso, requestConfirm, pestanaInicial, onRamaVista, revisiones, onMarcarRevisado, novedadesIds, onCrearPendiente, pendientes, miNombre, proceso, clientes, colaboradores, facturas, ordenesCompra, formasPago, desistimientos, audiencias, terminos, tiposAccion, liveMode, onClose, onSave, onNavigateAway, onCreateCliente, onOpenFactura, onPrintFactura, onCreateFactura, onOpenOrdenCompra, onPrintOrdenCompra, onCreateOrdenCompra, onOpenFormaPago, onCreateFormaPago, onOpenDesistimiento, onCreateDesistimiento, onCrearAudiencia, onEditarAudiencia, onEliminarAudiencia, onCrearTermino, onEditarTermino, onEliminarTermino, onCreateTipoTermino, saving, canWrite = true, config, notify }){
   const [form, setForm] = useState(null);
   const formInicial = useRef('');   // el formulario tal como se abrió: para avisar si hay cambios sin guardar al pasar a otro proceso
   const conservarPestana = useRef(false);   // al navegar entre procesos se queda en la misma pestaña (p. ej. Rama Judicial)
@@ -1143,6 +1143,7 @@ export default function ProcesoDrawer({ procesosLista, onNavegarProceso, request
                 {saving && <span className="btn-spinner" />}{saving ? "Guardando…" : "Guardar cambios"}
               </button>
               <button className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
+              {onPedirVigilanciaRDL && proceso && proceso.id != null && !saving && <button type="button" className="btn-secondary" onClick={() => onPedirVigilanciaRDL(proceso)} title="Envía a RDL, desde su correo y con copia a Gerencia, la solicitud de incluir este proceso en su vigilancia judicial (usa los datos ya guardados del proceso)">Pedir vigilancia a RDL</button>}
               <span className="save-hint">{liveMode ? "Los cambios se guardan en SharePoint." : "Modo demo — los cambios no se guardan."}</span>
             </>
           ) : (

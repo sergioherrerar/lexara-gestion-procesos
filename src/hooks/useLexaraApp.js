@@ -4,6 +4,7 @@ import { INITIAL_CONFIG, SHAREPOINT_LISTS_CONFIG, DEMO_PROCESOS, DEMO_CLIENTES, 
 import * as Graph from '../lib/graph';
 import { ordenarHistorico, estadoDesdeHistorico } from '../lib/historicoOrden';
 import { pendientesMensualesFaltantes } from '../lib/pendientesMensualesDaniel';
+import { datosParaVigilancia, construirCorreoVigilancia, CORREO_PARA_RDL, CATEGORIA_VIGILANCIA_RDL } from '../lib/solicitudVigilanciaRDL';
 import { canWrite as canWriteForColaborador, modulosPermitidosDe, MODULOS_DISPONIBLES } from '../lib/permissions';
 import { agruparVacacionesPorColaborador } from '../lib/vacaciones';
 import { construirCorreoSolicitudVacaciones, CORREO_GERENCIA, CORREO_SOPORTE } from '../lib/solicitudVacaciones';
@@ -726,10 +727,73 @@ export function useLexaraApp(){
     return out;
   }
 
-  async function saveProceso(updates){
+  // Solicitud de vigilancia a RDL (2026-12-01, pedido del usuario): al crear un proceso (desde una propuesta o desde Procesos judiciales) se le pide a RDL por correo que lo incluya en su vigilancia. Sale
+  // AUTOMÁTICO desde el buzón con el que se entró al portal, con copia a Gerencia. Solo con sesión real y con el número completo (23 dígitos). Queda registrado por radicado
+  // (ADMINISTRACION/RDL/solicitudes-vigilancia.json) para no pedir dos veces lo mismo; con «reenviar» (botón de la ficha, con confirmación) se vuelve a mandar. Si falla, el proceso ya quedó creado: solo se avisa.
+  async function solicitarVigilanciaRDL(proceso, { auto = false, reenviar = false } = {}){
+    const d = datosParaVigilancia(proceso);
+    if(!liveMode){ if(!auto) notify('En el modo demo no se envían correos: la solicitud a RDL solo sale con sesión real.', 'info'); return { estado: 'demo' }; }
+    if(!d.c23){
+      notify(auto ? 'No se pidió la vigilancia a RDL: el proceso no tiene el número completo (23 dígitos). Cuando lo tenga, use «Pedir vigilancia a RDL» en la ficha del proceso.' : 'Este proceso no tiene el número completo (23 dígitos): llénelo y guarde antes de pedir la vigilancia a RDL.', 'info');
+      return { estado: 'sin-numero' };
+    }
+    try{
+      const reg = (await Graph.leerArchivoRDL(config, 'solicitudes-vigilancia.json').catch(() => null)) || {};
+      const previa = reg[d.c23];
+      if(previa && !reenviar){
+        notify('Ya se le pidió a RDL la vigilancia de este proceso el ' + String(previa.fecha || '').slice(0, 10).split('-').reverse().join('-') + (previa.por ? ' (' + previa.por + ')' : '') + '; no se vuelve a pedir.', 'info');
+        return { estado: 'ya-pedida', previa };
+      }
+      const cuenta = Graph.cuentaDelPortal();
+      const nombre = colaboradorActual?.Nombre || '';
+      const claveFirma = /soporte/.test(cuenta) ? 'soporte' : (/gerencia/.test(cuenta) ? 'gerencia' : null);
+      const firma = claveFirma ? await Graph.firmaComoImagenInline(claveFirma).catch(() => null) : null;
+      const { asunto, html } = construirCorreoVigilancia(proceso, { remitenteNombre: firma ? '' : nombre });
+      const htmlBody = html + (firma ? Graph.firmaHtml(claveFirma, 'cid:' + firma.cid) : '') + '</body></html>';
+      await Graph.enviarCorreoDirecto({ to: [CORREO_PARA_RDL], cc: [CORREO_GERENCIA], subject: asunto, htmlBody, categorias: [CATEGORIA_VIGILANCIA_RDL], imagenes: firma ? [firma] : [] });
+      reg[d.c23] = { fecha: new Date().toISOString(), por: nombre || cuenta, radicado: d.corto, procesoId: proceso.id ?? null, veces: ((previa && previa.veces) || 0) + 1 };
+      await Graph.guardarArchivoRDL(config, 'solicitudes-vigilancia.json', reg).catch(e => console.error(e));
+      notify('Se envió a RDL (' + CORREO_PARA_RDL + ') la solicitud de vigilancia del proceso ' + (d.corto || d.c23) + ', con copia a Gerencia.', 'success');
+      return { estado: 'enviada' };
+    }catch(err){
+      console.error('Solicitud de vigilancia a RDL:', err);
+      notify('No se pudo enviar a RDL la solicitud de vigilancia: ' + Graph.mensajeError(err) + ' Puede pedirla después con el botón «Pedir vigilancia a RDL» de la ficha del proceso.', 'error');
+      return { estado: 'error' };
+    }
+  }
+  // Desde la ficha de un proceso: si ya se pidió, pide confirmación antes de mandarlo otra vez.
+  async function pedirVigilanciaRDLDesdeFicha(proceso){
+    const d = datosParaVigilancia(proceso);
+    if(!liveMode || !d.c23) return solicitarVigilanciaRDL(proceso, { auto: false });
+    const reg = (await Graph.leerArchivoRDL(config, 'solicitudes-vigilancia.json').catch(() => null)) || {};
+    if(reg[d.c23]){
+      requestConfirm('Ya se le pidió a RDL la vigilancia de este proceso el ' + String(reg[d.c23].fecha || '').slice(0, 10).split('-').reverse().join('-') + '. ¿Enviar la solicitud otra vez?', () => { solicitarVigilanciaRDL(proceso, { reenviar: true }); });
+      return { estado: 'confirmando' };
+    }
+    return solicitarVigilanciaRDL(proceso, {});
+  }
+
+  // Al guardar un proceso NUEVO primero se abre una ventana con casillas (carpeta, vigilancia de RDL y, si viene de una propuesta, copiar el PDF, la forma de pago y el número de contrato); al confirmar,
+  // se crea el proceso y solo lo marcado. `opciones` llega ya confirmado desde confirmarCreacionProceso.
+  const [opcionesCreacion, setOpcionesCreacion] = useState(null);   // { updates }
+  function cancelarCreacionProceso(){ setOpcionesCreacion(null); }
+  function confirmarCreacionProceso(opciones){
+    const u = opcionesCreacion && opcionesCreacion.updates;
+    setOpcionesCreacion(null);
+    if(u) return saveProceso(u, opciones);
+  }
+  async function estadoVigilanciaRDL(proceso){
+    const d = datosParaVigilancia(proceso);
+    if(!liveMode || !d.c23) return null;
+    const reg = (await Graph.leerArchivoRDL(config, 'solicitudes-vigilancia.json').catch(() => null)) || {};
+    return reg[d.c23] || null;
+  }
+  async function saveProceso(updates, opciones){
     if(!activeProceso) return;
 
     if(draftProceso){
+      if(!opciones){ setOpcionesCreacion({ updates }); return; }   // primero se pregunta qué más hacer
+      const op = { carpeta: true, rdl: true, copiarPropuesta: true, formaPago: true, contrato: true, ...opciones };
       const nuevo = flattenLinkValues(updates);
       if(liveMode){
         setSaving(true);
@@ -749,7 +813,7 @@ export function useLexaraApp(){
       notify("Creado con éxito en Lexara", 'success');
       // Número de contrato de un proceso que viene de una propuesta: número de la propuesta + «-» + ID del proceso nuevo (como se armaba antes: «Pro 24 Oct 2025-151»). El ID solo se conoce al crearlo, por eso se escribe
       // justo después. Si la persona ya escribió un número de contrato en el formulario, se respeta.
-      if(propuestaDelDraft && !String(nuevo.NumeroContrato || '').trim()){
+      if(propuestaDelDraft && op.contrato && !String(nuevo.NumeroContrato || '').trim()){
         const contratoAuto = (propuestaDelDraft.etiqueta || propuestaDelDraft.numero) + '-' + nuevo.id;
         try{
           if(liveMode){
@@ -763,9 +827,9 @@ export function useLexaraApp(){
         }catch(err){ console.error(err); notify('El proceso se creó, pero no se pudo escribir su número de contrato (' + contratoAuto + '): ' + Graph.mensajeError(err), 'error'); }
       }
       // Carpeta del proceso en SharePoint (entidad → número corto → subcarpetas), verificando antes que no exista. Si falla, el proceso ya quedó creado: solo se avisa.
-      if(liveMode){
+      if(liveMode && op.carpeta){
         try{
-          const c = await Graph.asegurarCarpetaDelProceso(config, RUTAS_CARPETAS_ENTIDAD, { ...updates, ...nuevo }, { propuesta: propuestaDelDraft });
+          const c = await Graph.asegurarCarpetaDelProceso(config, RUTAS_CARPETAS_ENTIDAD, { ...updates, ...nuevo }, { propuesta: op.copiarPropuesta ? propuestaDelDraft : null });
           if(propuestaDelDraft){
             const aviso = c.copia ? (c.copia.estado === 'copiada' ? `La propuesta ${propuestaDelDraft.numero} se copió a «${c.copia.carpeta}» del proceso.` : c.copia.estado === 'sin-carpeta-contrato' ? `La carpeta del proceso ya existía y no tiene «0. Contrato»: la propuesta ${propuestaDelDraft.numero} no se copió.` : `No se pudo copiar la propuesta a «0. Contrato»: ${c.copia.mensaje}`) : '';
             if(aviso) notify(aviso, c.copia && c.copia.estado === 'copiada' ? 'success' : 'info');
@@ -779,8 +843,14 @@ export function useLexaraApp(){
           else if(c.status === 'sin-numero') notify('El número corto del proceso no tiene el formato AAAA-NNNNN: no se creó la carpeta en SharePoint.', 'info');
         }catch(err){ console.error(err); notify('El proceso se creó, pero no se pudo crear su carpeta en SharePoint: ' + Graph.mensajeError(err), 'error'); }
       }
+      // Sin carpeta (se desmarcó): la propuesta igual queda como «proceso creado»
+      if(liveMode && propuestaDelDraft && !op.carpeta){
+        Graph.actualizarPropuesta(config, propuestaDelDraft.numero, { estado: 'proceso-creado', procesoRadicado: nuevo.Radicado || '', procesoCreado: new Date().toISOString().slice(0, 10) }).catch(e => console.error(e));
+      }
+      // Solicitud de vigilancia a RDL (correo automático, con copia a Gerencia), si se dejó marcada
+      if(liveMode && op.rdl) await solicitarVigilanciaRDL({ ...updates, ...nuevo }, { auto: true });
       // Forma de pago con los honorarios de la propuesta (etapas y salarios): se crea con el mismo número de contrato del proceso. Si ya hay una forma de pago con ese contrato, no se toca.
-      if(propuestaDelDraft && Array.isArray(propuestaDelDraft.honorarios) && propuestaDelDraft.honorarios.length){
+      if(propuestaDelDraft && op.formaPago && Array.isArray(propuestaDelDraft.honorarios) && propuestaDelDraft.honorarios.length){
         try{
           const contrato = String(nuevo.NumeroContrato || propuestaDelDraft.numero || '').trim();
           const filas = propuestaDelDraft.honorarios.map(h => ({ etapa: String(h.etapa || '').trim(), v: Number(String(h.salarios || '').replace(',', '.')) })).filter(h => h.etapa && h.v > 0);
@@ -806,6 +876,7 @@ export function useLexaraApp(){
           }
         }catch(err){ console.error(err); notify('El proceso se creó, pero no se pudo crear su forma de pago: ' + Graph.mensajeError(err), 'error'); }
       }
+      setPropuestaDelDraft(null);
       return;
     }
 
@@ -2393,7 +2464,7 @@ export function useLexaraApp(){
     crearEventoCalendarioPersonalizado, listarOtrosEventosDelMes,
     currentFilter, setFilter: setCurrentFilter, searchQuery, setSearchQuery: setSearchQuery,
     onSearch: setSearchQuery,
-    anotarHistoricoProceso, activeProceso, openProceso, newProceso, closeDrawer, saveProceso, procesoViewOnly, rememberReturnToProceso, vincularLinksProcesosMasivo, actualizarLinksProcesosTodos, guardarEstadoRapidoProceso,
+    solicitarVigilanciaRDL: pedirVigilanciaRDLDesdeFicha, opcionesCreacion, confirmarCreacionProceso, cancelarCreacionProceso, estadoVigilanciaRDL, propuestaDelDraft, anotarHistoricoProceso, activeProceso, openProceso, newProceso, closeDrawer, saveProceso, procesoViewOnly, rememberReturnToProceso, vincularLinksProcesosMasivo, actualizarLinksProcesosTodos, guardarEstadoRapidoProceso,
     activeCliente, openCliente, closeClienteDrawer, saveCliente, deleteCliente, createCliente, updateCliente, newCliente,
     correoDocumento, cerrarCorreoDocumento: () => setCorreoDocumento(null),
     activeFactura, openFactura, newFactura, duplicateFactura, abrirBorradorFactura, closeFacturaDrawer, saveFactura,
