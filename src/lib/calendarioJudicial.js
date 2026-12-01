@@ -51,6 +51,25 @@ export const calendarioJudicialActual = () => config;
 
 const conAjuste = r => { const aj = config.ajustes && config.ajustes[r.id]; return aj && /^\d{4}-\d{2}-\d{2}$/.test(aj.desde || '') && /^\d{4}-\d{2}-\d{2}$/.test(aj.hasta || '') ? { ...r, desde: aj.desde, hasta: aj.hasta, ajustada: true } : r; };
 
+// ---------- días marcados en el calendario del portal (2026-12-01) ----------
+// El «Día de la Rama Judicial» se da cada año en la última semana antes de la vacancia pero el Consejo Superior no lo fija con anticipación: se agrega al calendario del portal («+ Otro evento» con el título
+// «Día de la Rama Judicial») y desde ahí se toma para el cálculo: ese día no cuenta como hábil en los términos.
+let diasCalendario = [];   // [{ fecha: AAAA-MM-DD, asunto }]
+const sinTildes = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export const esEventoDiaRama = asunto => /dia de la rama judicial/.test(sinTildes(asunto));
+/** Reemplaza la lista con los eventos del calendario cuyo título es «Día de la Rama Judicial». */
+export function registrarDiasDelCalendario(eventos){
+  const vistos = new Set();
+  diasCalendario = (eventos || []).filter(e => e && esEventoDiaRama(e.asunto) && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha || '')).filter(e => !vistos.has(e.fecha) && vistos.add(e.fecha)).map(e => ({ fecha: e.fecha, asunto: e.asunto })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+/** Agrega uno recién creado en el calendario (sin esperar a volver a leerlo). → true si era un «Día de la Rama Judicial». */
+export function agregarDiaDelCalendario(fecha, asunto){
+  if(!esEventoDiaRama(asunto) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return false;
+  registrarDiasDelCalendario([...diasCalendario, { fecha, asunto }]);
+  return true;
+}
+export const diasDelCalendario = () => diasCalendario;
+
 /** Todos los rangos que cuentan como vacancia (los de la ley de los años vecinos, sin los desactivados, y los cierres extraordinarios). */
 function rangosActivos(){
   if(rangosCache) return rangosCache;
@@ -73,11 +92,13 @@ export function rangosDelAnio(anio){
 export function esVacanciaJudicial(iso){
   const f = String(iso || '').slice(0, 10);
   if(!f) return false;
+  if(config.usarVacancias && diasCalendario.some(d => d.fecha === f)) return true;   // «Día de la Rama Judicial» marcado en el calendario del portal
   return rangosActivos().some(r => f >= r.desde && f <= r.hasta);
 }
 /** Nombre de la vacancia en que cae la fecha, o ''. */
 export function nombreVacancia(iso){
   const f = String(iso || '').slice(0, 10);
+  if(config.usarVacancias && diasCalendario.some(d => d.fecha === f)) return 'Día de la Rama Judicial';
   const r = rangosActivos().find(x => f >= x.desde && f <= x.hasta);
   return r ? r.nombre : '';
 }

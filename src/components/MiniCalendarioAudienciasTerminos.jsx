@@ -3,6 +3,7 @@ import { festivosColombia, nombresFestivosColombia } from '../lib/horasExtras';
 import { sumarDiasHabilesJudiciales } from '../lib/audienciasTerminos';
 import { mensajeError } from '../lib/graph';
 import { FormularioNuevo } from './AudienciasTerminosTab';
+import { eventoCreadoEnCalendario } from '../hooks/useVencimientosEstado';
 import { PendienteForm } from './PendientesSection';
 // Verde claro (no "verde oscuro", pedido explícito del usuario 2026-09-16)
 // — el logo se ve sobre el encabezado verde oscuro del calendario; con la
@@ -166,8 +167,11 @@ export default function MiniCalendarioAudienciasTerminos({
     if(!nombreEvento.trim()) return;
     setGuardando(true);
     try{
-      await onCrearEventoPersonalizado?.({ nombre: nombreEvento.trim(), fechaISO: diaSeleccionado, horaHHMM: horaEvento || null, horaFinHHMM: horaEvento ? (horaFinEvento || null) : null });
-      notify?.(`Evento agendado en el calendario de Outlook para el ${fechaLarga(diaSeleccionado)}.`, 'success');
+      const nombreCreado = nombreEvento.trim();
+      await onCrearEventoPersonalizado?.({ nombre: nombreCreado, fechaISO: diaSeleccionado, horaHHMM: horaEvento || null, horaFinHHMM: horaEvento ? (horaFinEvento || null) : null });
+      // «Día de la Rama Judicial»: se toma de aquí para el cálculo de los términos (ese día no cuenta como hábil)
+      const esDiaRama = eventoCreadoEnCalendario(diaSeleccionado, nombreCreado);
+      notify?.(esDiaRama ? `«Día de la Rama Judicial» agendado el ${fechaLarga(diaSeleccionado)}: desde ahora ese día NO cuenta como hábil en los términos.` : `Evento agendado en el calendario de Outlook para el ${fechaLarga(diaSeleccionado)}.`, 'success');
       setNombreEvento('');
       setHoraEvento('');
       setHoraFinEvento('');
@@ -373,8 +377,9 @@ export default function MiniCalendarioAudienciasTerminos({
                   <form onSubmit={handleAgregarEvento} className="mini-calendario-nuevo-evento">
                     <input
                       type="text" placeholder="Nombre del evento nuevo…" value={nombreEvento}
-                      onChange={e => setNombreEvento(e.target.value)} disabled={!liveMode || guardando}
+                      onChange={e => setNombreEvento(e.target.value)} disabled={!liveMode || guardando} list="mc-sugerencias-evento"
                     />
+                    <datalist id="mc-sugerencias-evento"><option value="Día de la Rama Judicial" /></datalist>
                     <input type="time" title="Hora de inicio" value={horaEvento} onChange={e => setHoraEvento(e.target.value)} disabled={!liveMode || guardando} />
                     {/* Hora de finalización (2026-09-22, pedido explícito del
                         usuario) — solo aplica con hora de inicio (sin hora es
@@ -389,6 +394,7 @@ export default function MiniCalendarioAudienciasTerminos({
                     </button>
                   </form>
                   {!liveMode && <p className="mini-calendario-dia-vacio">Programar un evento nuevo solo funciona conectado a SharePoint.</p>}
+                  <p className="mini-calendario-dia-vacio" style={{ marginTop: 6 }}>Para el <strong>Día de la Rama Judicial</strong> escriba exactamente ese título: el portal lo toma para los términos (ese día no cuenta como hábil).</p>
                 </>
               )}
             </div>

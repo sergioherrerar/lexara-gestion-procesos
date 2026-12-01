@@ -260,6 +260,24 @@ export async function listarEventosPersonalizadosDelMes(config, anio, mes){
   return resultado;
 }
 
+// Lo mismo que listarEventosPersonalizadosDelMes pero para un rango de fechas cualquiera (AAAA-MM-DD a AAAA-MM-DD): se usa para buscar en el calendario los días marcados como «Día de la Rama Judicial».
+export async function listarEventosPersonalizadosRango(config, desdeISO, hastaISO){
+  const base = await pathCalendario(config);
+  if(!base) return [];
+  const zonaHoraria = "SA Pacific Standard Time";
+  let url = `${base}/calendarView?startDateTime=${desdeISO}T00:00:00&endDateTime=${hastaISO}T00:00:00&$select=subject,start,isAllDay,body&$top=250`;
+  const resultado = [];
+  for(let pagina = 0; pagina < 20 && url; pagina++){
+    const res = await graphFetchCalendar(url, { headers: { Prefer: `outlook.timezone="${zonaHoraria}"` } });
+    (res?.value || []).forEach(ev => {
+      const marca = extraerMarcaDeNotas(ev.body?.content);
+      if(marca && marca.startsWith('personalizado:')) resultado.push({ id: marca, fecha: String(ev.start?.dateTime||'').slice(0,10), asunto: ev.subject || '', hora: !ev.isAllDay ? String(ev.start?.dateTime||'').slice(11,16) : null });
+    });
+    url = res?.["@odata.nextLink"] || null;
+  }
+  return resultado;
+}
+
 function sumarDiasISO(fechaISO, dias){
   const [y,m,d] = String(fechaISO).slice(0,10).split('-').map(Number);
   const date = new Date(y, m-1, d + dias);

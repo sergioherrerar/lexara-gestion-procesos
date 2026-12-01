@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (294)
+- **«Día de la Rama Judicial», tomado del calendario del portal** (idea del usuario: se da cada año en la última semana antes de la vacancia, pero el día exacto no se conoce con anticipación). Se agenda en el calendario del portal (botón «Calendario» → el día → «+ Otro evento») con el título exacto **«Día de la Rama Judicial»** (el campo ya lo sugiere) y de ahí lo toma el cálculo: **ese día deja de contar como hábil en los términos** (no aplica a tutelas ni a RDL). Al agendarlo se aplica al instante, y al abrir el portal se leen del calendario los de los próximos 18 meses. La pestaña Vencimientos → Calendario judicial muestra los días tomados del calendario y explica cómo agregarlos. Sin probar en vivo: la lectura del calendario de Outlook; el cálculo sí se probó (con el día marcado, 2 días desde el 8 de febrero de 2027 pasan a vencer el 11 en vez del 10).
+
 ## 2026-12-01 (293)
 - **Vencimientos, rediseñado a fondo** (revisión aprobada punto por punto):
   - **«Cumplido» en audiencias y términos**, con fecha y quién; se guarda en SharePoint (ADMINISTRACION/Vencimientos/cumplidos.json) **sin crear columnas nuevas** en las listas. Lo cumplido **sale de las alertas y de la campana** y queda aparte de lo realmente vencido (los pendientes siguen con «Hecho»). En la campana, lo que venció en los últimos 7 días y nadie marcó avisa «Venció: ¿se cumplió?» con su botón **Cumplido**. Se puede **Reabrir**.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useCalendarioJudicial } from '../hooks/useVencimientosEstado';
-import { rangosDelAnio, calendarioJudicialActual, FUENTES_CALENDARIO, terminosAfectadosPorVacancia } from '../lib/calendarioJudicial';
+import { rangosDelAnio, calendarioJudicialActual, FUENTES_CALENDARIO, terminosAfectadosPorVacancia, diasDelCalendario } from '../lib/calendarioJudicial';
 import { sumarDiasHabilesJudiciales } from '../lib/audienciasTerminos';
 import { mensajeError } from '../lib/graph';
 
@@ -17,6 +17,7 @@ export default function CalendarioJudicialTab({ terminos, procesos, onEditarTerm
   const [nuevo, setNuevo] = useState({ nombre: '', desde: '', hasta: '' });
   const anio = new Date().getFullYear();
   const cfg = calendarioJudicialActual();
+  const diasRama = diasDelCalendario();   // «Día de la Rama Judicial» marcados en el calendario del portal
   const rangos = useMemo(() => [...rangosDelAnio(anio), ...rangosDelAnio(anio + 1)].filter((r, i, a) => a.findIndex(x => x.id === r.id) === i).sort((a, b) => a.desde.localeCompare(b.desde)), [anio, calendario, version]);   // eslint-disable-line react-hooks/exhaustive-deps
   const afectados = useMemo(() => terminosAfectadosPorVacancia(terminos, procesos, sumarDiasHabilesJudiciales, hoyISO()), [terminos, procesos, calendario, version]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,9 +89,17 @@ export default function CalendarioJudicialTab({ terminos, procesos, onEditarTerm
           </table>
         </div>
 
+        <div style={{ margin: '14px 0', padding: '10px 14px', border: '1px solid var(--gris-linea, #d9d9d9)', borderRadius: 10, background: '#fafaf8' }}>
+          <strong>Día de la Rama Judicial</strong>
+          <p className="rama-res-suave" style={{ margin: '4px 0 6px' }}>Se da cada año en la última semana antes de la vacancia, pero el Consejo Superior no fija el día con anticipación. Cuando se sepa, agréguelo en el <strong>calendario del portal</strong> (el botón «Calendario» de la parte de arriba → ese día → «+ Otro evento») con el título exacto <strong>«Día de la Rama Judicial»</strong>: de ahí lo toma el cálculo y ese día deja de contar como hábil en los términos.</p>
+          {diasRama.length === 0
+            ? <p className="rama-res-suave" style={{ margin: 0 }}>Todavía no hay ninguno marcado en el calendario.</p>
+            : <ul style={{ margin: 0, paddingLeft: 18 }}>{diasRama.map(d => <li key={d.fecha}><strong>{dma(d.fecha)}</strong> — {d.asunto} <span className="rama-res-suave">(tomado del calendario; no cuenta como hábil)</span></li>)}</ul>}
+        </div>
+
         {canWrite && (
           <form onSubmit={agregarExtra} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '14px 0' }}>
-            <div className="field" style={{ flex: '1 1 260px' }}><label>Cierre extraordinario (motivo)</label><input type="text" value={nuevo.nombre} onChange={e => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Ej. Día de la Rama Judicial, paro judicial, Acuerdo PCSJA…" /></div>
+            <div className="field" style={{ flex: '1 1 260px' }}><label>Cierre extraordinario (motivo)</label><input type="text" value={nuevo.nombre} onChange={e => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Ej. paro judicial, cierre por ajustes, Acuerdo PCSJA…" /></div>
             <div className="field"><label>Desde</label><input type="date" value={nuevo.desde} onChange={e => setNuevo({ ...nuevo, desde: e.target.value })} /></div>
             <div className="field"><label>Hasta (si es un solo día, déjelo vacío)</label><input type="date" value={nuevo.hasta} onChange={e => setNuevo({ ...nuevo, hasta: e.target.value })} /></div>
             <button type="submit" className="btn-primary rama-btn" disabled={guardando}>Agregar cierre</button>
