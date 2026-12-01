@@ -29,7 +29,7 @@ export function ConfirmDialog({ confirmState, onConfirm, onCancel }){
         <p>{confirmState.message}</p>
         <div className="confirm-actions">
           <button type="button" className="btn-secondary" onClick={onCancel}>Cancelar</button>
-          <button type="button" className="btn-primary btn-danger" onClick={onConfirm}>Sí, eliminar</button>
+          <button type="button" className="btn-primary btn-danger" onClick={onConfirm}>{confirmState.confirmLabel || 'Sí, eliminar'}</button>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { iniciarVencimientos } from './hooks/useVencimientosEstado';
+import { iniciarOrdenesEstado } from './hooks/useOrdenesEstado';
 import { useLexaraApp } from './hooks/useLexaraApp';
 import { canAccessView } from './lib/permissions';
 import LoginScreen from './components/LoginScreen';
@@ -54,6 +55,7 @@ export default function App(){
   useEffect(() => { marcarCargaCorrecta(); }, []);
   // Vencimientos: carga de SharePoint lo cumplido y el calendario judicial (vacancias) al abrir el portal
   useEffect(() => { iniciarVencimientos(app.config, app.liveMode); }, [app.liveMode, app.config]);
+  useEffect(() => { iniciarOrdenesEstado(app.config, app.liveMode); }, [app.liveMode, app.config]);
   // Pendientes mensuales de Daniel (informes de procesos judiciales): se crean solos desde el día 20 de cada mes
   useEffect(() => { app.generarPendientesMensuales(); }, [app.liveMode, app.canWrite, app.pendientes.length, app.colaboradores.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -239,6 +241,7 @@ export default function App(){
             actualizando={app.refreshingFacturas}
             config={app.config}
             notify={app.notify}
+            liveMode={app.liveMode}
           />
         )}
         {app.view === 'ordenesCompra' && canAccessView(app.modulosPermitidos, 'ordenesCompra') && (
@@ -258,6 +261,14 @@ export default function App(){
             onActualizar={app.liveMode ? app.refreshFacturasYOrdenes : null}
             actualizando={app.refreshingFacturas}
             onCreateFacturaFromOrdenCompra={app.createFacturaFromOrdenCompra}
+            formasPago={app.formasPago}
+            onAbrirBorradorOrdenCompra={app.abrirBorradorOrdenCompra}
+            requestConfirm={app.requestConfirm}
+            notify={app.notify}
+            config={app.config}
+            liveMode={app.liveMode}
+            canWrite={app.canWrite}
+            miNombre={app.colaboradorActual?.Nombre || ''}
           />
         )}
         {app.view === 'vencimientos' && canAccessView(app.modulosPermitidos, 'vencimientos') && (

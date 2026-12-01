@@ -1310,6 +1310,36 @@ export async function leerCorreosBandeja(correoBuzon, desdeISO, maxCorreos = 300
   return salida;
 }
 
+// Solicitudes de factura electrónica y de orden de compra que salieron del correo de Soporte (2026-12-01, pedido del usuario: «mirar el correo de Soporte las solicitudes»). SOLO LEE.
+// → { enviados: [{ id, asunto, fecha, para: [correos], conversacion }], respuestas: [{ asunto, fecha, de, nombre, resumen, conversacion, enlace }] }. Las respuestas son los correos de la Bandeja de entrada de Soporte que
+// pertenecen a la misma conversación de un correo enviado (lo que contestaron Beatriz, Gerencia o el cliente).
+export async function leerSolicitudesDeSoporte(desdeISO, prefijoAsunto, buzon = 'soporte@lexaraabogados.com', silencioso = true){
+  const raiz = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(String(buzon).trim())}`;
+  const params = new URLSearchParams({ $select: 'id,subject,toRecipients,sentDateTime,conversationId', $top: '100', $filter: `sentDateTime ge ${desdeISO}T00:00:00Z`, $orderby: 'sentDateTime desc' });
+  let url = `${raiz}/mailFolders/sentitems/messages?${params.toString()}`;
+  const enviados = [];
+  for(let pagina = 0; url && pagina < 8; pagina++){
+    const pedir = async () => fetch(url, { headers: { Authorization: `Bearer ${await getMailToken(silencioso)}` } });
+    let res = await pedir();
+    if(!mailCompartido && (res.status === 403 || (res.status === 404 && carpetaPorDefectoInexistente(res.status, await res.clone().text())))){ usarPermisoCorreoCompartido(); res = await pedir(); }
+    if(!res.ok){
+      const cuerpo = await res.text();
+      if(carpetaPorDefectoInexistente(res.status, cuerpo)) return { enviados: [], respuestas: [] };
+      throw new Error(`Graph ${res.status} al leer los enviados de ${buzon}: ${cuerpo.substring(0, 200)}`);
+    }
+    const datos = await res.json();
+    (datos.value || []).forEach(m => { if(prefijoAsunto.test(m.subject || '')) enviados.push({ id: m.id, asunto: m.subject || '', fecha: m.sentDateTime || '', para: (m.toRecipients || []).map(r => r.emailAddress?.address || '').filter(Boolean), conversacion: m.conversationId || '' }); });
+    url = datos['@odata.nextLink'] || null;
+  }
+  const conversaciones = new Set(enviados.map(e => e.conversacion).filter(Boolean));
+  let respuestas = [];
+  if(conversaciones.size){
+    const bandeja = await leerCorreosBandeja(buzon, desdeISO, 500, silencioso, 'inbox').catch(() => []);
+    respuestas = bandeja.filter(m => conversaciones.has(m.conversacion)).map(m => ({ asunto: m.asunto, fecha: m.fecha, de: m.remitente, nombre: m.remitenteNombre, resumen: m.resumen, conversacion: m.conversacion, enlace: m.enlace }));
+  }
+  return { enviados, respuestas };
+}
+
 // Informes diarios de RDL Servicios Jurídicos («Informe de novedades judiciales») de un buzón desde `desdeISO` (yyyy-mm-dd): [{ id, recibido (yyyy-mm-dd, hora de Bogotá), asunto, html }]. SOLO LEE.
 // Se usa en «Cobertura RDL» (Informes → Herramientas) para comparar lo que RDL reportó con lo que dice la Rama.
 export async function leerInformesRDL(correoBuzon, desdeISO, remitente = 'informacion@rdinlaw.com', silencioso = false){

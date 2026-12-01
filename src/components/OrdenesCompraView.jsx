@@ -1,19 +1,42 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ICON_SVG } from '../config';
-import { clienteForOrdenCompra, procesoForOrdenCompra, ordenCompraNumero, computeOrdenCompraTotals, facturaNumero, fmtMonto, fmtDate, fechaFromPartes } from '../lib/graph';
-import { facturaDeOrden, textoCruce, fechaDeRegistro } from '../lib/cruceFacturasOrdenes';
+import { clienteForOrdenCompra, procesoForOrdenCompra, ordenCompraNumero, computeOrdenCompraTotals, facturaNumero, fmtMonto, fmtDate, mensajeError } from '../lib/graph';
+import { textoCruce, fechaDeRegistro } from '../lib/cruceFacturasOrdenes';
+import { filasOrdenes, resumenFilas, coincideChip, textoBuscableOrden, textoDias, ordenesVigentes } from '../lib/ordenesCompraGestion';
+import { generarExcelOrdenesCompra } from '../lib/ordenesCompraExcel';
+import { useOrdenesEstado } from '../hooks/useOrdenesEstado';
+import { useSolicitudesSoporte } from '../hooks/useSolicitudesSoporte';
+import { emparejarSolicitudes, estadoSolicitud, coincideSolicitud } from '../lib/solicitudesSoporte';
+import SolicitudChip from './SolicitudChip';
+import MasAcciones from './MasAcciones';
 import IconButton, { IconTextButton } from './IconButton';
 import ColumnHeaderMenu from './ColumnHeaderMenu';
+import OrdenDesdeEtapaModal from './OrdenDesdeEtapaModal';
 import { useColumnFilters } from '../hooks/useColumnFilters';
 import { useColumnSort } from '../hooks/useColumnSort';
 
-function fechaOrdenable(oc){
-  return fechaFromPartes(oc.Dia, oc.Mes, oc.Anio) || oc.Fecha || "";
-}
+const dma = f => String(f || '').slice(0, 10).split('-').reverse().join('-');
+const CHIPS = [['todas', 'Todas'], ['sin', 'Sin factura'], ['con', 'Con factura'], ['dudoso', 'Cruce dudoso (≈)'], ['sinSol', 'Sin solicitud'], ['espera', 'Esperando respuesta'], ['anuladas', 'Anuladas']];
 
-export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, facturas, searchQuery, onOpenOrdenCompra, onCreateOrdenCompra, onDuplicateOrdenCompra, onPrintOrdenCompra, printingId, onCrearCorreo, generandoCorreoId, onActualizar, actualizando, onCreateFacturaFromOrdenCompra }){
+export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, facturas, formasPago, searchQuery, onOpenOrdenCompra, onCreateOrdenCompra, onDuplicateOrdenCompra, onPrintOrdenCompra, printingId, onCrearCorreo, generandoCorreoId, onActualizar, actualizando, onCreateFacturaFromOrdenCompra, onAbrirBorradorOrdenCompra, requestConfirm, notify, config, liveMode, canWrite = true, miNombre }){
   const { filters, setFilter, clearFilters, rowMatches, hasActiveFilters } = useColumnFilters();
   const { sort, setSortKey, sortRows } = useColumnSort();
+  const { estado, anular, restaurar } = useOrdenesEstado();
+  const [chip, setChip] = useState('todas');
+  const [desdeEtapa, setDesdeEtapa] = useState(false);
+  const [generandoExcel, setGenerandoExcel] = useState(false);
+
+  // Una fila por orden con su factura, si está anulada, la solicitud del correo y los días sin facturar.
+  const filasTodas = useMemo(() => filasOrdenes({ ordenes: ordenesCompra, facturas, estado }), [ordenesCompra, facturas, estado]);
+  const porId = useMemo(() => new Map(filasTodas.map(f => [f.oc.id, f])), [filasTodas]);
+  const resumen = useMemo(() => resumenFilas(filasTodas), [filasTodas]);
+
+  // Solicitudes vistas en el correo de Soporte (Elementos enviados y respuestas en la Bandeja de entrada), emparejadas con cada orden por el asunto del correo.
+  const sop = useSolicitudesSoporte(!!liveMode);
+  const pares = useMemo(() => sop.datos ? emparejarSolicitudes({ tipo: 'ordenCompra', documentos: ordenesCompra, clienteDe: oc => clienteForOrdenCompra(clientes, oc), datos: sop.datos }) : new Map(), [sop.datos, ordenesCompra, clientes]);
+  const solicitudes = useMemo(() => new Map(filasTodas.map(f => [f.oc.id, estadoSolicitud({ par: pares.get(f.oc.id), registro: estado.solicitudes && estado.solicitudes[f.oc.id], fechaDoc: f.fecha, desdeISO: sop.desde, leido: sop.estado === 'ok' })])), [filasTodas, pares, estado, sop.desde, sop.estado]);
+  const nEspera = useMemo(() => filasTodas.filter(f => !f.factura && !f.anulada && coincideSolicitud('esperando', solicitudes.get(f.oc.id))).length, [filasTodas, solicitudes]);
+  const nSinSol = useMemo(() => filasTodas.filter(f => !f.factura && !f.anulada && coincideSolicitud('sin', solicitudes.get(f.oc.id))).length, [filasTodas, solicitudes]);
 
   // Memoizado (ver FacturacionView).
   const COLUMNS = useMemo(() => [
@@ -21,25 +44,84 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
     {key:'cliente', label:'Cliente', value: oc => clienteForOrdenCompra(clientes, oc)?.RazonSocial || ""},
     {key:'contrato', label:'Contrato', value: oc => oc.Contrato || ""},
     {key:'proceso', label:'Proceso', value: oc => procesoForOrdenCompra(procesos, oc)?.Radicado || oc.Proceso || ""},
-    {key:'fecha', label:'Fecha', value: oc => fmtDate(fechaOrdenable(oc))},
-    {key:'subtotal', label:'Subtotal', value: oc => fmtMonto(computeOrdenCompraTotals(oc).subtotal)},
-    {key:'iva', label:'IVA', value: oc => fmtMonto(computeOrdenCompraTotals(oc).iva)},
-    {key:'total', label:'Total', value: oc => fmtMonto(computeOrdenCompraTotals(oc).total)},
-    {key:'factura', label:'Factura', value: oc => { const f = facturaDeOrden(facturas, oc, ordenesCompra).factura; return f ? facturaNumero(f) : ""; }},
+    {key:'fecha', label:'Fecha', value: oc => fmtDate(porId.get(oc.id)?.fecha || "")},
+    {key:'subtotal', label:'Subtotal', align:'right', value: oc => fmtMonto(computeOrdenCompraTotals(oc).subtotal)},
+    {key:'iva', label:'IVA', align:'right', value: oc => fmtMonto(computeOrdenCompraTotals(oc).iva)},
+    {key:'total', label:'Total', align:'right', value: oc => fmtMonto(computeOrdenCompraTotals(oc).total)},
+    {key:'factura', label:'Factura', value: oc => { const f = porId.get(oc.id)?.factura; return f ? facturaNumero(f) : ""; }},
     {key:'acciones', label:'Acciones', filterable:false},
-  ], [clientes, procesos, facturas, ordenesCompra]);
+  ], [clientes, procesos, porId]);
 
   const query = (searchQuery||"").trim().toLowerCase();
+  // La búsqueda mira número, contrato, proceso, cliente y también etapa, descripción de las líneas, observación y número de factura.
   const rows = ordenesCompra.filter(oc => {
+    const f = porId.get(oc.id);
+    if(!f) return false;
+    const sol = solicitudes.get(oc.id);
+    if(chip === 'sinSol'){ if(f.factura || f.anulada || !coincideSolicitud('sin', sol)) return false; }
+    else if(chip === 'espera'){ if(f.factura || f.anulada || !coincideSolicitud('esperando', sol)) return false; }
+    else if(!coincideChip(chip, f)) return false;
     if(!rowMatches(oc, COLUMNS)) return false;
-    if(!query) return true;
-    const cliente = clienteForOrdenCompra(clientes, oc);
-    return ordenCompraNumero(oc).toLowerCase().includes(query) ||
-      (oc.Contrato||"").toLowerCase().includes(query) ||
-      (oc.Proceso||"").toLowerCase().includes(query) ||
-      (cliente?.RazonSocial||"").toLowerCase().includes(query);
+    return !query || textoBuscableOrden(oc, { clientes, procesos, factura: f.factura }).includes(query);
   }).sort((a,b) => Number(b.id) - Number(a.id)); // ordenCompraNumero ya no es un número puro (formato "OC-año-####")
   const sortedRows = sortRows(rows, COLUMNS);
+
+  const quien = miNombre || '';
+  function anularOrden(id){
+    const oc = ordenesCompra.find(o => o.id === id);
+    requestConfirm?.('¿Anular la orden de compra ' + (oc ? ordenCompraNumero(oc) : '') + '? Conserva su número y queda marcada como «Anulada» (con su nombre y la fecha): deja de contar como «sin factura» y como cobrada en Etapas por cobrar. Se puede restaurar cuando quiera.', async () => {
+      try{ await anular(id, quien); notify?.('Orden anulada. Queda en la lista con la marca «Anulada» y se puede restaurar.', 'success'); }
+      catch(err){ console.error(err); notify?.('Se anuló en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); }
+    }, 'Sí, anular');
+  }
+  async function restaurarOrden(id){
+    try{ await restaurar(id); notify?.('Orden restaurada: vuelve a contar como una orden vigente.', 'success'); }
+    catch(err){ console.error(err); notify?.('Se restauró en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); }
+  }
+  async function descargarExcel(){
+    setGenerandoExcel(true);
+    try{
+      const filas = sortedRows.map(oc => {
+        const f = porId.get(oc.id) || {};
+        const t = computeOrdenCompraTotals(oc);
+        return { numero: ordenCompraNumero(oc), cliente: clienteForOrdenCompra(clientes, oc)?.RazonSocial || '', contrato: oc.Contrato || '', proceso: procesoForOrdenCompra(procesos, oc)?.Radicado || oc.Proceso || '', etapa: oc.EtapaContrato || '',
+          fecha: f.fecha || '', subtotal: t.subtotal, iva: t.iva, total: t.total, factura: f.factura ? facturaNumero(f.factura) : '', fechaFactura: f.factura ? (fechaDeRegistro(f.factura) || '') : '',
+          estado: f.anulada ? 'Anulada' : (f.factura ? (f.dudoso ? 'Con factura (cruce dudoso)' : 'Con factura') : 'Sin factura'), dias: f.dias,
+          solicitud: (solicitudes.get(oc.id) && solicitudes.get(oc.id).texto) ? solicitudes.get(oc.id).texto : '' };
+      });
+      const partes = [];
+      if(chip !== 'todas') partes.push(CHIPS.find(c => c[0] === chip)[1].toLowerCase());
+      if(query) partes.push('búsqueda «' + searchQuery + '»');
+      if(hasActiveFilters) partes.push('filtros de columna');
+      await generarExcelOrdenesCompra(filas, partes.join(', '));
+      notify?.('Excel de la lista generado con ' + filas.length + ' órdenes' + (partes.length ? ' (' + partes.join(', ') + ')' : '') + '.', 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo generar el Excel: ' + mensajeError(err), 'error'); }
+    finally{ setGenerandoExcel(false); }
+  }
+
+  const estadoFactura = f => {
+    if(f.anulada) return <span className="badge badge-gris">Anulada</span>;
+    if(f.factura) return (
+      <>
+        {facturaNumero(f.factura)}
+        {f.dudoso && <span className="badge badge-amarillo" style={{marginLeft:6}} title={textoCruce(f.metodo) + ' — revísala'}>≈</span>}
+        {fechaDeRegistro(f.factura) && <div className="save-hint" style={{margin:0}}>{fmtDate(fechaDeRegistro(f.factura))}</div>}
+      </>
+    );
+    return <>— {f.dias != null && <span className={"badge " + (f.dias > 60 ? "badge-rojo" : f.dias > 20 ? "badge-naranja" : "badge-gris")} title="Días desde la fecha de la orden, sin factura">Sin factura · {textoDias(f.dias)}</span>}</>;
+  };
+  const chipSolicitud = oc => { const s = solicitudes.get(oc.id); const par = pares.get(oc.id); return <SolicitudChip s={s} enlace={par && par.respuesta ? par.respuesta.enlace : ''} />; };
+  const acciones = oc => {
+    const f = porId.get(oc.id) || {};
+    return (
+      <div className="row-actions">
+        <IconButton icon="edit" variant="edit" label="Ver / editar orden de compra" onClick={e => { e.stopPropagation(); onOpenOrdenCompra(oc.id); }} />
+        {onCrearCorreo && <IconButton icon="mail" variant="mail" label="Crear correo de solicitud de orden de compra (con copia a Gerencia)" spinning={generandoCorreoId === 'ordenCompra:' + oc.id} onClick={e => { e.stopPropagation(); onCrearCorreo(oc); }} />}
+        <IconButton icon="pdf" variant="pdf" label="Guardar orden de compra en PDF" spinning={printingId===oc.id} onClick={e => { e.stopPropagation(); onPrintOrdenCompra(oc.id); }} />
+        <MasAcciones items={[{ texto: 'Duplicar la orden', onClick: () => onDuplicateOrdenCompra(oc.id) }, { texto: 'Generar factura con estos datos', onClick: () => onCreateFacturaFromOrdenCompra(oc.id) }, { texto: 'Anular la orden', oculto: !canWrite || !!f.anulada, onClick: () => anularOrden(oc.id) }, { texto: 'Restaurar la orden', oculto: !canWrite || !f.anulada, onClick: () => restaurarOrden(oc.id) }]} etiqueta="Más acciones de esta orden de compra" />
+      </div>
+    );
+  };
 
   return (
     <div className="view">
@@ -50,10 +132,29 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
         </div>
         <div style={{display:'flex', alignItems:'center', gap:10, flexWrap:'wrap'}}>
           {onActualizar && <IconTextButton icon="refresh" variant="secondary" onClick={onActualizar} disabled={actualizando}>{actualizando ? 'Actualizando…' : 'Actualizar facturas y órdenes'}</IconTextButton>}
+          {liveMode && <IconTextButton icon="mail" variant="secondary" onClick={sop.recargar} disabled={sop.estado === 'cargando'}>{sop.estado === 'cargando' ? 'Leyendo Soporte…' : 'Revisar el correo de Soporte'}</IconTextButton>}
+          <IconTextButton icon="excel" variant="secondary" onClick={descargarExcel} disabled={generandoExcel || !sortedRows.length}>{generandoExcel ? 'Generando…' : 'Excel de esta lista'}</IconTextButton>
+          {canWrite && formasPago && onAbrirBorradorOrdenCompra && <IconTextButton icon="checklist" variant="secondary" onClick={() => setDesdeEtapa(true)}>Nueva desde una etapa</IconTextButton>}
           <IconTextButton icon="add" variant="primary" style={{background:'var(--verde-claro)'}} onClick={onCreateOrdenCompra}>Nueva orden de compra</IconTextButton>
         </div>
       </div>
-      <div className="table-wrap">
+
+      {liveMode && sop.estado === 'error' && <div className="rama-error" role="alert" style={{ marginBottom: 12 }}><strong>No se pudo leer el correo de Soporte.</strong> {sop.error} Las solicitudes no se muestran; presione «Revisar el correo de Soporte» para reintentar.</div>}
+      <div className="oc-franja" aria-label="Resumen de las órdenes de compra">
+        <div className={"oc-dato" + (resumen.sinFactura ? " alerta" : "")}><strong>{resumen.sinFactura}</strong><span>sin factura{resumen.sinFactura ? ' · $ ' + fmtMonto(resumen.totalPendiente) + ' por facturar' : ''}</span></div>
+        <div className="oc-dato"><strong>{resumen.masVieja == null ? '—' : resumen.masVieja + ' d'}</strong><span>la orden sin facturar más antigua</span></div>
+        <div className="oc-dato"><strong>{resumen.conFactura}</strong><span>con factura (de {resumen.total} vigentes)</span></div>
+        <div className="oc-dato"><strong>{resumen.dudosos}</strong><span>cruces dudosos (≈) por revisar</span></div>
+        {liveMode && sop.estado === 'ok' && <div className={"oc-dato" + (nEspera ? " alerta" : "")}><strong>{nEspera}</strong><span>solicitudes enviadas esperando respuesta{nSinSol ? ' · ' + nSinSol + ' sin solicitud' : ''}</span></div>}
+        {resumen.anuladas > 0 && <div className="oc-dato"><strong>{resumen.anuladas}</strong><span>anuladas</span></div>}
+      </div>
+      <div className="rama-chips" role="group" aria-label="Filtrar las órdenes" style={{ margin: '0 0 12px' }}>
+        {CHIPS.filter(([k]) => liveMode || (k !== 'sinSol' && k !== 'espera')).map(([k, nombre]) => (
+          <button key={k} type="button" className={'rama-chip' + (chip === k ? ' activo' : '')} aria-pressed={chip === k} onClick={() => setChip(k)}>{nombre}{k !== 'todas' && (k !== 'sinSol' && k !== 'espera' || sop.estado === 'ok') && <> <span>{k === 'sin' ? resumen.sinFactura : k === 'con' ? resumen.conFactura : k === 'dudoso' ? resumen.dudosos : k === 'sinSol' ? nSinSol : k === 'espera' ? nEspera : resumen.anuladas}</span></>}</button>
+        ))}
+      </div>
+
+      <div className="table-wrap oc-tabla">
         <table>
           <thead>
             <tr>
@@ -66,39 +167,26 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
             {sortedRows.length ? sortedRows.map(oc => {
               const cliente = clienteForOrdenCompra(clientes, oc);
               const proceso = procesoForOrdenCompra(procesos, oc);
-              const { factura, metodo: metodoFactura } = facturaDeOrden(facturas, oc, ordenesCompra);
+              const f = porId.get(oc.id) || {};
               const totals = computeOrdenCompraTotals(oc);
               return (
                 <tr
                   key={oc.id}
+                  className={f.anulada ? 'oc-fila-anulada' : undefined}
                   onClick={() => onOpenOrdenCompra(oc.id)}
                   role="button" tabIndex={0}
                   onKeyDown={e => { if(e.target === e.currentTarget && (e.key==='Enter' || e.key===' ')){ e.preventDefault(); onOpenOrdenCompra(oc.id); } }}
                 >
-                  <td>{ordenCompraNumero(oc)}</td>
+                  <td>{ordenCompraNumero(oc)}<div style={{textDecoration:'none'}}>{chipSolicitud(oc)}</div></td>
                   <td className="cliente">{cliente?.RazonSocial || "—"}</td>
                   <td>{oc.Contrato || "—"}</td>
                   <td>{proceso?.Radicado || oc.Proceso || "—"}</td>
-                  <td>{fmtDate(fechaOrdenable(oc))}</td>
-                  <td>{fmtMonto(totals.subtotal)}</td>
-                  <td>{fmtMonto(totals.iva)}</td>
-                  <td>{fmtMonto(totals.total)}</td>
-                  <td>{factura ? (
-                    <>
-                      {facturaNumero(factura)}
-                      {metodoFactura && metodoFactura !== 'Exacto' && <span className="badge badge-amarillo" style={{marginLeft:6}} title={textoCruce(metodoFactura) + ' — revísala'}>≈</span>}
-                      {fechaDeRegistro(factura) && <div className="save-hint" style={{margin:0}}>{fmtDate(fechaDeRegistro(factura))}</div>}
-                    </>
-                  ) : "—"}</td>
-                  <td style={{whiteSpace:'nowrap'}}>
-                    <div className="row-actions">
-                      <IconButton icon="edit" variant="edit" label="Ver / editar orden de compra" onClick={e => { e.stopPropagation(); onOpenOrdenCompra(oc.id); }} />
-                      <IconButton icon="duplicate" variant="duplicate" label="Duplicar orden de compra" onClick={e => { e.stopPropagation(); onDuplicateOrdenCompra(oc.id); }} />
-                      {onCrearCorreo && <IconButton icon="mail" variant="mail" label="Crear correo de solicitud de orden de compra (con copia a Gerencia)" spinning={generandoCorreoId === 'ordenCompra:' + oc.id} onClick={e => { e.stopPropagation(); onCrearCorreo(oc); }} />}
-                      <IconButton icon="pdf" variant="pdf" label="Guardar orden de compra en PDF" spinning={printingId===oc.id} onClick={e => { e.stopPropagation(); onPrintOrdenCompra(oc.id); }} />
-                      <IconButton icon="invoice" variant="invoice" label="Generar factura con estos mismos datos" onClick={e => { e.stopPropagation(); onCreateFacturaFromOrdenCompra(oc.id); }} />
-                    </div>
-                  </td>
+                  <td>{fmtDate(f.fecha)}</td>
+                  <td className="num">{fmtMonto(totals.subtotal)}</td>
+                  <td className="num">{fmtMonto(totals.iva)}</td>
+                  <td className="num">{fmtMonto(totals.total)}</td>
+                  <td>{estadoFactura(f)}</td>
+                  <td style={{whiteSpace:'nowrap'}}>{acciones(oc)}</td>
                 </tr>
               );
             }) : (
@@ -107,6 +195,32 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
           </tbody>
         </table>
       </div>
+
+      {/* Celular: una tarjeta por orden en vez de la tabla de diez columnas. */}
+      <div className="oc-tarjetas" aria-label="Órdenes de compra">
+        {sortedRows.map(oc => {
+          const cliente = clienteForOrdenCompra(clientes, oc);
+          const proceso = procesoForOrdenCompra(procesos, oc);
+          const f = porId.get(oc.id) || {};
+          const totals = computeOrdenCompraTotals(oc);
+          return (
+            <div key={oc.id} className={"oc-tarjeta" + (f.anulada ? " anulada" : "")} onClick={() => onOpenOrdenCompra(oc.id)} role="button" tabIndex={0} onKeyDown={e => { if(e.target === e.currentTarget && (e.key==='Enter' || e.key===' ')){ e.preventDefault(); onOpenOrdenCompra(oc.id); } }}>
+              <div className="oc-tarjeta-cab"><strong>{ordenCompraNumero(oc)}</strong><span className="oc-tarjeta-total">$ {fmtMonto(totals.total)}</span></div>
+              <div>{cliente?.RazonSocial || '—'}</div>
+              <div className="save-hint" style={{margin:0}}>{oc.Contrato || '—'} · {proceso?.Radicado || oc.Proceso || '—'} · {fmtDate(f.fecha)}</div>
+              <div>{estadoFactura(f)}</div>
+              <div>{chipSolicitud(oc)}</div>
+              <div onClick={e => e.stopPropagation()}>{acciones(oc)}</div>
+            </div>
+          );
+        })}
+        {!sortedRows.length && <div className="empty-state empty-state-compact">No se encontraron órdenes de compra con ese criterio.</div>}
+      </div>
+
+      {desdeEtapa && (
+        <OrdenDesdeEtapaModal formasPago={formasPago} facturas={facturas} ordenesCompra={ordenesVigentes(ordenesCompra, estado)} procesos={procesos} clientes={clientes} config={config} liveMode={liveMode}
+          onElegir={datos => { setDesdeEtapa(false); onAbrirBorradorOrdenCompra(datos); }} onCerrar={() => setDesdeEtapa(false)} />
+      )}
     </div>
   );
 }

@@ -61,7 +61,17 @@ export const FRASE_ETAPA = {
   'Honorarios': 'por concepto de honorarios',
   'Cuota Litis': 'a título de cuota litis',
   'Tutelas': 'por cada acción de tutela atendida',
+  // Cuota de éxito (porcentaje): las frases son una redacción de partida, se pueden cambiar en el formulario.
+  '% Antes de Sentencia': 'sobre el valor que se reconozca o se evite pagar a favor de la entidad, si el proceso termina antes de la sentencia',
+  '% Por Conciliacion': 'sobre el valor que se reconozca o se evite pagar a favor de la entidad, si el proceso termina por conciliación',
+  '% Por Sentencia': 'sobre el valor que se reconozca o se evite pagar a favor de la entidad en la sentencia',
+  '% Reconocimiento Por Recurso': 'sobre el valor que se reconozca o se evite pagar a favor de la entidad cuando prospere el recurso',
 };
+// Cuota de éxito: etapas de porcentaje (las 4 «%» del portal). Cada fila lleva `porcentaje` en vez de `salarios`.
+export const ETAPAS_CUOTA_EXITO = ETAPA_CONTRATO_OPTIONS.filter(e => /^%/.test(e));
+export const esCuotaExito = h => /^%/.test(String((h && h.etapa) || ''));
+export const porcentajeDe = h => Number(String((h && h.porcentaje) ?? '').replace(',', '.')) || 0;
+export const textoPorcentaje = h => String(Math.round(porcentajeDe(h) * 100) / 100).replace('.', ',') + ' %';
 export const ETAPAS_POR_SALARIOS = ETAPA_CONTRATO_OPTIONS.filter(e => !/^%/.test(e));
 const TILDES = { administracion: 'Administración', admision: 'Admisión', asesoria: 'Asesoría', asesorias: 'Asesorías', conciliacion: 'Conciliación', contestacion: 'Contestación', oposicion: 'Oposición', radicacion: 'Radicación', reposicion: 'Reposición', articulo: 'Artículo', exepciones: 'excepciones' };
 export function etiquetaEtapa(e){
@@ -216,17 +226,27 @@ export async function construirPropuestaPDF(datos){
   }
 
   // --- Honorarios ---
-  const filas = (d.honorarios || []).filter(f => Number(String(f.salarios).replace(',', '.')) > 0);
-  if(filas.length){
+  const filas = (d.honorarios || []).filter(f => !esCuotaExito(f) && Number(String(f.salarios).replace(',', '.')) > 0);
+  const cuotas = (d.honorarios || []).filter(f => esCuotaExito(f) && porcentajeDe(f) > 0);
+  if(filas.length || cuotas.length){
     const total = filas.reduce((s, f) => s + Number(String(f.salarios).replace(',', '.')), 0);
     vineta('HONORARIOS', { negrita: true });
     parrafo(`Para la cancelación de nuestros honorarios profesionales, presentamos a ${d.entidadCorta || 'la entidad'} la siguiente propuesta económica:`);
-    parrafo(`${d.concepto ? 'Por ' + String(d.concepto).replace(/^por\s+/i, '') + ', s' : 'S'}e pagará como honorarios la suma de ${textoSalarios(total, true)}, los cuales se causarán así:`);
-    filas.forEach(f => {
-      const frase = String(f.frase || '').trim();
-      vineta(`${textoSalarios(f.salarios)}${frase ? ', ' + frase : ''}.`);
-    });
-    if(d.cambioCompetencia && Number(String(d.cambioCompetenciaSalarios).replace(',', '.')) > 0){
+    if(filas.length){
+      parrafo(`${d.concepto ? 'Por ' + String(d.concepto).replace(/^por\s+/i, '') + ', s' : 'S'}e pagará como honorarios la suma de ${textoSalarios(total, true)}, los cuales se causarán así:`);
+      filas.forEach(f => {
+        const frase = String(f.frase || '').trim();
+        vineta(`${textoSalarios(f.salarios)}${frase ? ', ' + frase : ''}.`);
+      });
+    }
+    if(cuotas.length){
+      parrafo(filas.length ? 'Adicionalmente, se pactará una cuota de éxito, que se causará así:' : 'Los honorarios se pactan como una cuota de éxito, que se causará así:');
+      cuotas.forEach(f => {
+        const frase = String(f.frase || '').trim();
+        vineta(`El ${textoPorcentaje(f)}${frase ? ' ' + frase : ''}.`);
+      });
+    }
+    if(filas.length && d.cambioCompetencia && Number(String(d.cambioCompetenciaSalarios).replace(',', '.')) > 0){
       parrafo(`En el eventual caso de que el proceso cambie de competencia o de jurisdicción, se causará ${textoSalarios(d.cambioCompetenciaSalarios, true)}, adicional, el cual se cobrará al ser admitida la demanda en el nuevo despacho judicial.`);
     }
   }

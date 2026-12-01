@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { etapasSinCobrar, etapasConOrdenSinFactura, filasDeCobros } from '../lib/etapasPorCobrar';
 import { leerArchivoCobros, guardarArchivoCobros, listarValidacionesCobro, claveValidacionCobro, parseMonto, fechaFromPartes } from '../lib/graph';
 import { etiquetaEtapa } from '../lib/propuestaServicios';
+import { useOrdenesEstado } from './useOrdenesEstado';
+import { ordenesVigentes } from '../lib/ordenesCompraGestion';
 
 // Avisos de «Etapas por cobrar» para la campana (2026-12-01): una etapa que ya pasó y hay que validar (para el abogado del proceso) y una orden de compra que lleva más de 20 días sin factura (para Administración).
 // Se apoya en lo que ya guarda la pestaña: la última revisión (revision-etapas.json, que se renueva sola al abrir la pestaña) y las validaciones del abogado. «Atendido» apaga un aviso 7 días para todo el equipo.
@@ -9,7 +11,9 @@ const DIAS_ATENDIDO = 7;
 const vigente = a => !!a && !!a.cuando && (Date.now() - new Date(a.cuando).getTime()) < DIAS_ATENDIDO * 86400000;
 const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export function useAlertasCobros({ activo, config, liveMode, nombre, formasPago, facturas, ordenesCompra, procesos }){
+export function useAlertasCobros({ activo, config, liveMode, nombre, formasPago, facturas, ordenesCompra: ordenesTodas, procesos }){
+  const { estado: estadoOrdenes } = useOrdenesEstado();
+  const ordenesCompra = useMemo(() => ordenesVigentes(ordenesTodas, estadoOrdenes), [ordenesTodas, estadoOrdenes]);   // las anuladas no cuentan
   const [guardado, setGuardado] = useState({ cache: null, validaciones: {} });
   const [atendidos, setAtendidos] = useState({});
 

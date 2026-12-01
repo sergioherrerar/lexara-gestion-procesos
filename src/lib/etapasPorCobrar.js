@@ -75,8 +75,11 @@ export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos,
       const cobrada = (facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && norm(f.EtapaContrato) === norm(etapa))
         || (ordenesCompra || []).some(o => mismoContrato(o.Contrato, fp.Contrato) && norm(o.EtapaContrato) === norm(etapa));
       if(cobrada) return;
-      const salarios = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
-      salida.push({ clave: String(fp.id) + ':' + n, fp, n, etapa, salarios, proceso, cumplidaMarcada: fp['EtapaProcesalCumplida' + n] === true || /^(s[ií]|true|1)$/i.test(String(fp['EtapaProcesalCumplida' + n] || '')) });
+      const valor = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
+      // Cuota de éxito («% Por Sentencia»…): el valor es un porcentaje, no salarios mínimos: no se suma como salarios.
+      const esPorcentaje = /^\s*%/.test(etapa);
+      const salarios = esPorcentaje ? 0 : valor;
+      salida.push({ clave: String(fp.id) + ':' + n, fp, n, etapa, salarios, porcentaje: esPorcentaje ? valor : 0, proceso, cumplidaMarcada: fp['EtapaProcesalCumplida' + n] === true || /^(s[ií]|true|1)$/i.test(String(fp['EtapaProcesalCumplida' + n] || '')) });
     });
   });
   return salida;

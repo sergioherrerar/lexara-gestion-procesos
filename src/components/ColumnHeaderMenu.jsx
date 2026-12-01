@@ -168,7 +168,7 @@ export default function ColumnHeaderMenu({ column, sort, onSort, filterValue, on
   }
 
   if(column.filterable === false){
-    return <th style={{textAlign:'center'}}><span style={column.labelColor ? { color: column.labelColor } : undefined}>{column.label}</span></th>;
+    return <th style={{textAlign: column.align === 'right' ? 'right' : 'center'}}><span style={column.labelColor ? { color: column.labelColor } : undefined}>{column.label}</span></th>;
   }
 
   const isSorted = !!sort && sort.key === column.key;
@@ -192,7 +192,7 @@ export default function ColumnHeaderMenu({ column, sort, onSort, filterValue, on
   }
 
   return (
-    <th className="col-header-cell">
+    <th className={"col-header-cell" + (column.align === 'right' ? " align-right" : "")}>
       <div className="col-header-menu-wrap">
         <button
           ref={btnRef}

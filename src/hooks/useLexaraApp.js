@@ -4,6 +4,7 @@ import { INITIAL_CONFIG, SHAREPOINT_LISTS_CONFIG, DEMO_PROCESOS, DEMO_CLIENTES, 
 import * as Graph from '../lib/graph';
 import { ordenarHistorico, estadoDesdeHistorico } from '../lib/historicoOrden';
 import { pendientesMensualesFaltantes } from '../lib/pendientesMensualesDaniel';
+import { registrarSolicitudOrden } from './useOrdenesEstado';
 import { datosParaVigilancia, construirCorreoVigilancia, CORREO_PARA_RDL, CATEGORIA_VIGILANCIA_RDL } from '../lib/solicitudVigilanciaRDL';
 import { canWrite as canWriteForColaborador, modulosPermitidosDe, MODULOS_DISPONIBLES } from '../lib/permissions';
 import { agruparVacacionesPorColaborador } from '../lib/vacaciones';
@@ -181,6 +182,8 @@ export function useLexaraApp(){
         catch(e){ console.error(e); anexos = { adjuntos: [], enlaces: [], avisos: ['No se pudieron preparar los anexos: ' + Graph.mensajeError(e)] }; }
       }
       const r = await crearBorradorSolicitudDocumento({ tipo, documento, clientes, colaboradores, pdf, anexos });
+      // Queda anotado que se pidió (quién y cuándo): se ve en la lista de órdenes y en Etapas por cobrar.
+      if(documento && documento.id != null) registrarSolicitudOrden((tipo === 'factura' ? 'f:' : '') + documento.id, colaboradorActual?.Nombre || Graph.cuentaDelPortal()).catch(e => console.error('No se pudo anotar la solicitud de la orden:', e));
       if(anexos && anexos.avisos && anexos.avisos.length) notify('Ojo con los anexos de la orden de compra: ' + anexos.avisos.join(' '), 'info');
       if(anexos && anexos.enlaces && anexos.enlaces.length) notify('Estos anexos pesan más de 3 MB y van en el correo como ENLACE, no como adjunto: ' + anexos.enlaces.map(e => e.nombre).join(', ') + '. Si el destinatario los necesita adjuntos, agréguelos a mano al borrador.', 'info');
       const quien = r.para ? 'para ' + r.para + ' con copia a Gerencia' : 'sin destinatario (escríbelo tú) y con copia a Gerencia';
@@ -287,8 +290,8 @@ export function useLexaraApp(){
 
   // Reemplaza confirm() — abre un modal propio; onConfirmed solo corre si el
   // usuario acepta explícitamente.
-  function requestConfirm(message, onConfirmed){
-    setConfirmState({ message, onConfirmed });
+  function requestConfirm(message, onConfirmed, confirmLabel){
+    setConfirmState({ message, onConfirmed, confirmLabel });
   }
   function cancelConfirm(){ setConfirmState(null); }
   function acceptConfirm(){
@@ -854,13 +857,13 @@ export function useLexaraApp(){
       if(propuestaDelDraft && op.formaPago && Array.isArray(propuestaDelDraft.honorarios) && propuestaDelDraft.honorarios.length){
         try{
           const contrato = String(nuevo.NumeroContrato || propuestaDelDraft.numero || '').trim();
-          const filas = propuestaDelDraft.honorarios.map(h => ({ etapa: String(h.etapa || '').trim(), v: Number(String(h.salarios || '').replace(',', '.')) })).filter(h => h.etapa && h.v > 0);
+          const filas = propuestaDelDraft.honorarios.map(h => { const cuota = /^%/.test(String(h.etapa || '')); return { etapa: String(h.etapa || '').trim(), cuota, v: Number(String((cuota ? h.porcentaje : h.salarios) || '').replace(',', '.')) }; }).filter(h => h.etapa && h.v > 0);
           if(contrato && filas.length){
             if(formasPago.some(f => String(f.Contrato || '').trim().toLowerCase() === contrato.toLowerCase())){
               notify(`Ya existe una forma de pago con el contrato «${contrato}»: no se creó otra con los honorarios de la propuesta ${propuestaDelDraft.numero}.`, 'info');
             }else{
               const usadas = filas.slice(0, 6);
-              const total = usadas.reduce((s, h) => s + h.v, 0);
+              const total = usadas.filter(h => !h.cuota).reduce((s, h) => s + h.v, 0);   // el total de «Honorarios» son salarios: la cuota de éxito (%) no se suma
               const fp = { Contrato: contrato, Honorarios: total };
               usadas.forEach((h, i) => { fp['Pago' + (i + 1)] = h.etapa; fp['ValorPago' + (i + 1)] = h.v; });
               const nuevaFP = { ...fp };

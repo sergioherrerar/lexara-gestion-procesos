@@ -32,6 +32,16 @@ function fechaDelDocumento(d){
   return dia && mes && anio ? `${dia}/${mes}/${anio}` : (d.Fecha ? dma(d.Fecha) : '—');
 }
 
+/** Asunto del correo de solicitud de un documento (el mismo con que sale el correo): «Emisión de factura electrónica …» o «Generación de número de orden de compra …». */
+export function asuntoSolicitudDocumento({ tipo, documento, cliente }){
+  const d = documento || {};
+  const reg = aplicarReglaContrato(d);
+  // 2026-11-11 (pedido del usuario): «Emisión de factura electrónica» + cliente resumido + etapa + número corto, igual que el nombre del PDF (sin repetir Proceso y Etapa).
+  return ((tipo === 'factura' ? 'Emisión de factura electrónica ' : 'Generación de número de orden de compra ') + nombrePdfDocumento('', cliente, null, reg.EtapaContrato, reg.Proceso)).trim();
+}
+/** Los dos comienzos de asunto con que salen estos correos (para reconocerlos en Elementos enviados). */
+export const PREFIJOS_ASUNTO_SOLICITUD = /^\s*(Emisi[oó]n de factura electr[oó]nica|Generaci[oó]n de n[uú]mero de orden de compra)/i;
+
 // `tipo`: 'factura' | 'ordenCompra'. `cliente`: el registro del cliente (RazonSocial, Nit…) o null.
 export function construirCorreoSolicitudDocumento({ tipo, documento, cliente, pilaDestinatario, srcFirma }){
   const d = documento || {};
@@ -59,10 +69,7 @@ export function construirCorreoSolicitudDocumento({ tipo, documento, cliente, pi
     ${totalFila('Total', total, true)}
   </table>`
     : '<p style="margin:14px 0 0; font-size:13.5px; color:#b3590a;">El documento aún no tiene líneas de detalle.</p>';
-  const asunto = esFactura
-    // 2026-11-11 (pedido del usuario): «Emisión de factura electrónica» + cliente resumido + etapa + número corto, igual que el nombre del PDF (sin repetir Proceso y Etapa).
-    ? ('Emisión de factura electrónica ' + nombrePdfDocumento('', cliente, null, aplicarReglaContrato(d).EtapaContrato, aplicarReglaContrato(d).Proceso)).trim()
-    : ('Generación de número de orden de compra ' + nombrePdfDocumento('', cliente, null, aplicarReglaContrato(d).EtapaContrato, aplicarReglaContrato(d).Proceso)).trim();
+  const asunto = asuntoSolicitudDocumento({ tipo, documento: d, cliente });
   const html = `<div style="font-family:'Segoe UI', Arial, sans-serif; color:#1c2624; max-width:760px;">
   <p style="margin:0 0 12px; font-size:15px;">${saludoFactura(pilaDestinatario)}</p>
   <p style="margin:0 0 14px; font-size:15px; line-height:1.55;">${esFactura

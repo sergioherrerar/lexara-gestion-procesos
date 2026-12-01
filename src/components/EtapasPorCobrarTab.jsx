@@ -6,6 +6,8 @@ import { generarExcelEtapas } from '../lib/etapasPorCobrarExcel';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
 import { urlsSamai } from '../lib/samai';
+import { useOrdenesEstado } from '../hooks/useOrdenesEstado';
+import { ordenesVigentes } from '../lib/ordenesCompraGestion';
 import { procesosDeCorreo } from '../lib/ramaResumen';
 import { etiquetaEtapa } from '../lib/propuestaServicios';
 import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
@@ -30,8 +32,11 @@ function EnlacesProceso({ proceso }){
   );
 }
 
-export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente }){
+export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente }){
   const admin = modo === 'administracion';
+  // Las órdenes de compra ANULADAS no cuentan (ni como cobradas ni como «con orden, sin factura»); de las vigentes se muestra cuándo se pidió el correo de solicitud.
+  const { estado: estadoOrdenes } = useOrdenesEstado();
+  const ordenesCompra = useMemo(() => ordenesVigentes(ordenesTodas, estadoOrdenes), [ordenesTodas, estadoOrdenes]);
   const [resultados, setResultados] = useState(null);   // clave -> { estado: 'pasada'|'sin-evidencia'|'manual', evidencia }
   const [fase, setFase] = useState('');
   const [progreso, setProgreso] = useState({ hecho: 0, total: 0 });
@@ -244,8 +249,8 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                 <td>{x.proceso ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} /></> : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
                 <td className="rama-nota">{x.fp.Contrato || '(sin número de contrato)'}</td>
                 <td><button type="button" className="celda-enlace" onClick={() => onAbrirFormaPago?.(x.fp.id)} title="Abrir la forma de pago de este contrato"><strong>{etiquetaEtapa(x.etapa)}</strong></button></td>
-                <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : '—'}</td>
-                <td><strong>{ordenCompraNumero(x.orden)}</strong>{fecha ? <><br /><span className="rama-res-suave">del {dma(fecha)}{d != null ? ' · hace ' + d + (d === 1 ? ' día' : ' días') : ''}</span></> : null}</td>
+                <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : (x.porcentaje ? String(x.porcentaje).replace('.', ',') + ' %' : '—')}</td>
+                <td><strong>{ordenCompraNumero(x.orden)}</strong>{estadoOrdenes.solicitudes && estadoOrdenes.solicitudes[x.orden.id] ? <><br /><span className="rama-res-suave">Solicitada el {dma(estadoOrdenes.solicitudes[x.orden.id].fecha)}{estadoOrdenes.solicitudes[x.orden.id].por ? ' · ' + estadoOrdenes.solicitudes[x.orden.id].por : ''}</span></> : null}{fecha ? <><br /><span className="rama-res-suave">del {dma(fecha)}{d != null ? ' · hace ' + d + (d === 1 ? ' día' : ' días') : ''}</span></> : null}</td>
                 <td className="rama-acc">{admin && canWrite && x.proceso && <button type="button" className="rama-btn rama-btn--crear" onClick={() => generar(x, 'factura')} title="Abre el borrador de la factura de esta etapa; no guarda nada hasta «Guardar cambios»">Crear factura</button>}</td>
               </tr>
             ))}</tbody></table></div>
@@ -323,7 +328,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                       return <span>{nombre}</span>;
                     })()}</td>
                     <td><button type="button" className="celda-enlace" onClick={() => onAbrirFormaPago?.(x.fp.id)} title="Abrir la forma de pago de este contrato (etapas, valores y facturas)"><strong>{etiquetaEtapa(x.etapa)}</strong></button>{x.cumplidaMarcada && <><br /><span className="badge badge-verde">ya marcada «cumplida»</span></>}</td>
-                    <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : '—'}</td>
+                    <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : (x.porcentaje ? String(x.porcentaje).replace('.', ',') + ' %' : '—')}</td>
                     <td>
                       {r.estado === 'pasada' && <><span className="badge badge-verde">Ya pasó</span> <strong>{r.nombre}</strong><br /><span className="rama-res-suave">{r.evidencia.origen}{r.evidencia.fecha ? ' · ' + dma(r.evidencia.fecha) : ''}: «{r.evidencia.texto}»</span></>}
                       {r.estado === 'sin-evidencia' && <><span className="badge badge-gris">Sin evidencia todavía</span><br /><span className="rama-res-suave">Se busca: {r.nombre}</span></>}

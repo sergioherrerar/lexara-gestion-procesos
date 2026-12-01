@@ -24,8 +24,10 @@ export default function CrearProcesoOpcionesModal({ updates, propuesta, liveMode
   const motivoCarpeta = !entidad ? 'Falta la Entidad del proceso.' : (!/^\d{4}-\d{5}$/.test(corto) ? 'El número corto debe tener el formato AAAA-NNNNN.' : '');
   const rdlOk = liveMode && !!d.c23;
   const motivoRDL = !liveMode ? 'Solo se envía con sesión real (no en el modo demo).' : 'Falta el número completo de 23 dígitos.';
-  const honorarios = propuesta && Array.isArray(propuesta.honorarios) ? propuesta.honorarios.filter(h => String(h.etapa || '').trim() && Number(String(h.salarios || '').replace(',', '.')) > 0) : [];
-  const totalSalarios = honorarios.reduce((s, h) => s + Number(String(h.salarios).replace(',', '.')), 0);
+  const esCuota = h => /^%/.test(String(h.etapa || ''));
+  const honorarios = propuesta && Array.isArray(propuesta.honorarios) ? propuesta.honorarios.filter(h => String(h.etapa || '').trim() && Number(String((esCuota(h) ? h.porcentaje : h.salarios) || '').replace(',', '.')) > 0) : [];
+  const totalSalarios = honorarios.filter(h => !esCuota(h)).reduce((s, h) => s + Number(String(h.salarios).replace(',', '.')), 0);
+  const nCuotas = honorarios.filter(esCuota).length;
   const contratoDado = String(updates.NumeroContrato || '').trim();
   const yaHayFormaPago = !!contratoDado && (formasPago || []).some(f => String(f.Contrato || '').trim().toLowerCase() === contratoDado.toLowerCase());
 
@@ -65,7 +67,7 @@ export default function CrearProcesoOpcionesModal({ updates, propuesta, liveMode
               <Opcion marcada={op.copiarPropuesta} onCambiar={v => poner('copiarPropuesta', v)} deshabilitada={!copiarPosible} motivo={!propuesta.pdfItemId ? 'La propuesta no tiene el PDF guardado.' : 'Necesita que la carpeta esté marcada.'}
                 titulo={'Copiar la propuesta ' + (propuesta.etiqueta || propuesta.numero) + ' a «0. Contrato»'} detalle="Deja el PDF de la propuesta dentro de la carpeta del contrato del proceso." />
               <Opcion marcada={op.formaPago} onCambiar={v => poner('formaPago', v)} deshabilitada={honorarios.length === 0 || yaHayFormaPago} motivo={honorarios.length === 0 ? 'La propuesta no tiene honorarios por etapas.' : 'Ya existe una forma de pago con el contrato «' + contratoDado + '».'}
-                titulo="Crear la forma de pago con los honorarios de la propuesta" detalle={honorarios.length ? honorarios.length + (honorarios.length === 1 ? ' etapa' : ' etapas') + ', ' + String(Math.round(totalSalarios * 10) / 10).replace('.', ',') + ' salarios mínimos' + (honorarios.length > 6 ? ' (la forma de pago admite 6 etapas: se usan las 6 primeras)' : '') + '. Si ya hay una con ese contrato, no se crea otra.' : ''} />
+                titulo="Crear la forma de pago con los honorarios de la propuesta" detalle={honorarios.length ? honorarios.length + (honorarios.length === 1 ? ' etapa' : ' etapas') + ', ' + String(Math.round(totalSalarios * 10) / 10).replace('.', ',') + ' salarios mínimos' + (nCuotas ? ' y ' + nCuotas + (nCuotas === 1 ? ' cuota de éxito (%)' : ' cuotas de éxito (%)') : '') + (honorarios.length > 6 ? ' (la forma de pago admite 6 etapas: se usan las 6 primeras)' : '') + '. Si ya hay una con ese contrato, no se crea otra.' : ''} />
               {!contratoDado && <Opcion marcada={op.contrato} onCambiar={v => poner('contrato', v)} titulo="Asignar el número de contrato automático" detalle={'«' + (propuesta.etiqueta || propuesta.numero) + '-» más el ID del proceso nuevo. Solo se asigna porque no escribió uno.'} />}
             </>
           )}

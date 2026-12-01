@@ -11,7 +11,7 @@ import { esSolicitudDePropuesta, extraerDatosSolicitud } from '../lib/solicitudP
 import { respuestaDePropuesta } from '../lib/respuestaPropuesta';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import {
-  EQUIPO_LEXARA, ETAPAS_POR_SALARIOS, FRASE_ETAPA, etiquetaEtapa, textoSalarios, textoAsunto, textoPresentacion, serviciosPorDefecto, conceptoPorDefecto,
+  EQUIPO_LEXARA, ETAPAS_POR_SALARIOS, ETAPAS_CUOTA_EXITO, esCuotaExito, porcentajeDe, textoPorcentaje, FRASE_ETAPA, etiquetaEtapa, textoSalarios, textoAsunto, textoPresentacion, serviciosPorDefecto, conceptoPorDefecto,
   CONDICIONES_POR_DEFECTO, CLIENTES_POR_DEFECTO, CIERRE_POR_DEFECTO, contactoPredeterminado, CONTACTO_GRUPO_COLMEDICA, generarPropuestaPDF, propuestaComoAdjunto, propuestaComoURL,
 } from '../lib/propuestaServicios';
 
@@ -22,6 +22,10 @@ const HOY = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 const ROLES = ['parte demandada', 'parte demandante', 'parte vinculada', 'tercero interesado'];
 const TIPOS_PROCESO = ['ORDINARIO LABORAL', 'EJECUTIVO LABORAL', 'ORDINARIO LABORAL DE PRIMERA INSTANCIA', 'NULIDAD Y RESTABLECIMIENTO DEL DERECHO', 'REPARACIÓN DIRECTA', 'EJECUTIVO', 'VERBAL', 'ACCIÓN DE TUTELA'];
 const filaHonorarios = (etapa, salarios) => ({ etapa, frase: FRASE_ETAPA[etapa] || '', salarios: String(salarios) });
+const filaCuotaExito = (etapa, porcentaje, frase) => ({ etapa, frase: frase || FRASE_ETAPA[etapa] || '', salarios: '', porcentaje: String(porcentaje ?? '') });
+// Una fila guardada (con salarios o con porcentaje) vuelta a fila del formulario.
+const filaDeGuardada = h => esCuotaExito(h) ? filaCuotaExito(h.etapa, h.porcentaje, h.frase) : filaHonorarios(h.etapa, h.salarios);
+const valorHonorarioTexto = h => esCuotaExito(h) ? textoPorcentaje(h) : String(h.salarios).replace('.', ',');
 function inicial(){
   const equipo = {}; EQUIPO_LEXARA.forEach(m => { equipo[m.id] = true; });
   return {
@@ -308,7 +312,7 @@ function SolicitudesRecibidas({ liveMode, notify, onUsar, seleccionada, propuest
 }
 function bytesDeBase64(b64){ const bin = atob(b64); const u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 const LLAVE_BORRADOR = 'lexara.propuesta.borrador';
-const mismosHonorarios = (a, b) => JSON.stringify((a || []).map(h => [h.etapa, String(h.salarios).replace(',', '.')])) === JSON.stringify((b || []).map(h => [h.etapa, String(h.salarios).replace(',', '.')]));
+const mismosHonorarios = (a, b) => { const k = h => [h.etapa, String(h.salarios ?? '').replace(',', '.'), String(h.porcentaje ?? '').replace(',', '.')]; return JSON.stringify((a || []).map(k)) === JSON.stringify((b || []).map(k)); };
 export default function PropuestaServiciosTab({ clientes, liveMode, notify, config, canWrite = true, onCrearProceso }){
   const [f, setF] = useState(inicial);
   const { lista: listaProp } = usePropuestas({ activo: liveMode, config, liveMode });
@@ -343,7 +347,7 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
     const form = p.formulario
       ? { ...base, ...p.formulario, fecha: HOY() }
       : { ...base, clienteSel: p.cliente || '', entidad: p.entidad || '', entidadCorta: p.entidadCorta || base.entidadCorta, correoPara: p.correoPara || '', tipoProceso: p.tipoProceso || base.tipoProceso, numeroProceso: p.numeroProceso || '', demandante: p.demandante || '', demandado: p.demandado || '', despacho: p.despacho || '', rol: p.rol || base.rol, fecha: HOY(),
-          honorarios: Array.isArray(p.honorarios) && p.honorarios.length ? p.honorarios.map(h => filaHonorarios(h.etapa, h.salarios)) : base.honorarios };
+          honorarios: Array.isArray(p.honorarios) && p.honorarios.length ? p.honorarios.map(filaDeGuardada) : base.honorarios };
     setF(form);
     setEditado(p.textosEditados && typeof p.textosEditados === 'object' ? { asunto: null, presentacion: null, concepto: null, servicios: null, ...p.textosEditados } : { asunto: null, presentacion: null, concepto: null, servicios: null });
     setVersionDe(corregir ? p.numero : '');
@@ -392,7 +396,7 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
   }
   function validar(){
     if(!String(f.entidad).trim()){ notify?.('Escribe o elige la entidad a la que va dirigida la propuesta.', 'error'); return false; }
-    if(!f.honorarios.some(h => Number(String(h.salarios).replace(',', '.')) > 0)){ notify?.('Agrega al menos una etapa de honorarios con su número de salarios.', 'error'); return false; }
+    if(!f.honorarios.some(h => esCuotaExito(h) ? porcentajeDe(h) > 0 : Number(String(h.salarios).replace(',', '.')) > 0)){ notify?.('Agrega al menos una etapa de honorarios con su número de salarios (o una cuota de éxito con su porcentaje).', 'error'); return false; }
     return true;
   }
   async function descargar(){
@@ -536,24 +540,28 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
       <button type="button" className="btn-secondary rama-btn" onClick={() => setEditado(prev => ({ ...prev, servicios: [...servicios, { titulo: '', texto: '' }] }))}>+ Agregar otro servicio</button>
 
       <h4 style={{ marginTop: 22 }}>4. Honorarios por etapas</h4>
-      <p className="rama-res-suave">Las etapas son las mismas de las órdenes de compra y las facturas. Cada una lleva un número de salarios mínimos mensuales legales vigentes (puede ser 1, 1,5, 2…).</p>
+      <p className="rama-res-suave">Las etapas son las mismas de las órdenes de compra y las facturas. Cada una lleva un número de salarios mínimos mensuales legales vigentes (puede ser 1, 1,5, 2…). Si la propuesta lleva <strong>cuota de éxito</strong>, agréguela con el botón «+ Agregar cuota de éxito (%)»: lleva un porcentaje y su frase, que puede cambiar, y en la carta sale aparte, después de los salarios.</p>
       <Campo etiqueta="Concepto de los honorarios (frase «Por …, se pagará como honorarios…»)">
         <input type="text" value={concepto} onChange={e => setEditado(prev => ({ ...prev, concepto: e.target.value }))} />
       </Campo>
       <div className="table-wrap">
         <table className="rama-tabla">
-          <thead><tr><th>Etapa</th><th>Cómo se escribe en la carta</th><th style={{ width: 110 }}>Salarios</th><th></th></tr></thead>
+          <thead><tr><th>Etapa</th><th>Cómo se escribe en la carta</th><th style={{ width: 110 }}>Salarios o %</th><th></th></tr></thead>
           <tbody>
             {f.honorarios.map((h, i) => (
               <tr key={i}>
                 <td>
-                  <select value={ETAPAS_POR_SALARIOS.includes(h.etapa) ? h.etapa : ''} onChange={e => elegirEtapa(i, e.target.value)}>
-                    <option value="">Otra (escribir)</option>
-                    {ETAPAS_POR_SALARIOS.map(e => <option key={e} value={e}>{etiquetaEtapa(e)}</option>)}
-                  </select>
+                  {esCuotaExito(h)
+                    ? <select value={h.etapa} onChange={e => elegirEtapa(i, e.target.value)} title="Cuota de éxito: un porcentaje en vez de salarios">{ETAPAS_CUOTA_EXITO.map(e => <option key={e} value={e}>{etiquetaEtapa(e)}</option>)}</select>
+                    : <select value={ETAPAS_POR_SALARIOS.includes(h.etapa) ? h.etapa : ''} onChange={e => elegirEtapa(i, e.target.value)}>
+                        <option value="">Otra (escribir)</option>
+                        {ETAPAS_POR_SALARIOS.map(e => <option key={e} value={e}>{etiquetaEtapa(e)}</option>)}
+                      </select>}
                 </td>
                 <td><input type="text" value={h.frase} onChange={e => cambiarFila(i, { frase: e.target.value })} placeholder="Ej. con la entrega del poder" style={{ width: '100%' }} /></td>
-                <td><input type="number" min="0" step="0.5" value={h.salarios} onChange={e => cambiarFila(i, { salarios: e.target.value })} style={{ width: 90 }} /></td>
+                <td>{esCuotaExito(h)
+                  ? <><input type="number" min="0" max="100" step="0.5" value={h.porcentaje ?? ''} onChange={e => cambiarFila(i, { porcentaje: e.target.value })} style={{ width: 70 }} aria-label="Porcentaje de la cuota de éxito" /> %</>
+                  : <input type="number" min="0" step="0.5" value={h.salarios} onChange={e => cambiarFila(i, { salarios: e.target.value })} style={{ width: 90 }} />}</td>
                 <td><button type="button" className="rama-mas" onClick={() => setF(prev => ({ ...prev, honorarios: prev.honorarios.filter((_, j) => j !== i) }))}>Quitar</button></td>
               </tr>
             ))}
@@ -562,6 +570,7 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
       </div>
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0' }}>
         <button type="button" className="btn-secondary rama-btn" onClick={() => setF(prev => ({ ...prev, honorarios: [...prev.honorarios, filaHonorarios('Contestacion', 1)] }))}>+ Agregar etapa</button>
+        <button type="button" className="btn-secondary rama-btn" onClick={() => setF(prev => ({ ...prev, honorarios: [...prev.honorarios, filaCuotaExito('% Por Sentencia', 10)] }))} title="Agrega una etapa con un porcentaje (cuota de éxito) en vez de salarios mínimos">+ Agregar cuota de éxito (%)</button>
         <strong>Total: {totalSalarios > 0 ? textoSalarios(totalSalarios, true) : '—'}</strong>
       </div>
       {(() => {
@@ -572,8 +581,8 @@ export default function PropuestaServiciosTab({ clientes, liveMode, notify, conf
             {eq && <p className="rama-res-suave" style={{ margin: '0 0 8px' }}>≈ <strong>{pesos(eq.pesos)}</strong> con el salario mínimo de {eq.anio} ({pesos(eq.valor)}). Es solo una referencia para usted: la carta va en salarios mínimos.</p>}
             {sug && !mismosHonorarios(sug.honorarios, f.honorarios) && (
               <div className="rama-hist-aviso" style={{ marginBottom: 10 }}>
-                <span>A <strong>{String(f.entidad || f.clienteSel).trim()}</strong> ya se le propuso en <strong>{sug.p.etiqueta || sug.p.numero}</strong>{sug.p.estado === 'aceptada' || sug.p.estado === 'proceso-creado' ? ' (aceptada)' : ''}: {sug.honorarios.map(h => etiquetaEtapa(h.etapa) + ' ' + String(h.salarios).replace('.', ',')).join(' · ')}.</span>
-                <button type="button" className="rama-btn" onClick={() => setF(prev => ({ ...prev, honorarios: sug.honorarios.map(h => filaHonorarios(h.etapa, h.salarios)) }))}>Usar estos honorarios</button>
+                <span>A <strong>{String(f.entidad || f.clienteSel).trim()}</strong> ya se le propuso en <strong>{sug.p.etiqueta || sug.p.numero}</strong>{sug.p.estado === 'aceptada' || sug.p.estado === 'proceso-creado' ? ' (aceptada)' : ''}: {sug.honorarios.map(h => etiquetaEtapa(h.etapa) + ' ' + valorHonorarioTexto(h)).join(' · ')}.</span>
+                <button type="button" className="rama-btn" onClick={() => setF(prev => ({ ...prev, honorarios: sug.honorarios.map(filaDeGuardada) }))}>Usar estos honorarios</button>
               </div>
             )}
           </>

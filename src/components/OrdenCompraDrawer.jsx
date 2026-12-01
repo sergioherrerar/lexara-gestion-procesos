@@ -5,15 +5,19 @@ import { generarPdfDesdeNodo, generarPdfBytesDesdeNodo, precargarImagen, precale
 import { obtenerQrRedesDataUrl } from '../lib/qr';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import membrete from '../assets/Membrete Lexara.png';
+import { duplicadoDeOrden } from '../lib/ordenesCompraGestion';
+import { getEstadoOrdenes } from '../hooks/useOrdenesEstado';
 import { OrdenCompraHoja, LINE_NUMS, emptyForm, lineTotal, computeLive, nombreArchivoOrdenCompraPDF, fechaDeImpresion } from './OrdenCompraHoja';
 
 
 export default function OrdenCompraDrawer({ ordenCompra, clientes, procesos, facturas, ordenesCompra, liveMode, onClose, onSave, onUpdateCliente, autoPrint, soloCopia, subirCopia = true, alPdfListo, shareUrlSoportes, onAutoPrinted, saving, notify }){
   const [form, setForm] = useState(null);
   const [generandoPdf, setGenerandoPdf] = useState(false);
+  const [dupVisto, setDupVisto] = useState(null);   // id de la orden duplicada de la que ya se avisó (si se vuelve a guardar, se guarda)
 
   useEffect(() => {
     setForm(ordenCompra ? aplicarReglaContrato(emptyForm(ordenCompra, clientes)) : null);
+    setDupVisto(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ordenCompra]);
 
@@ -70,6 +74,9 @@ export default function OrdenCompraDrawer({ ordenCompra, clientes, procesos, fac
   // Fecha/TotalN/Subtotal/IVA/Total/RetIva/ValorAPagar son columnas calculadas
   // por fórmula en SharePoint, igual que en Facturación — nunca se les escribe.
   function handleSave(){
+    // Aviso (no bloquea): ya hay una orden vigente del mismo contrato y la misma etapa. La primera vez avisa; si se vuelve a presionar «Guardar cambios», guarda.
+    const dup = duplicadoDeOrden(form, ordenesCompra, ordenCompra.id, getEstadoOrdenes());
+    if(dup && dupVisto !== dup.id){ setDupVisto(dup.id); return; }
     const payload = {...form};
     LINE_NUMS.forEach(n => { delete payload[`Total${n}`]; });
     delete payload.Fecha;
@@ -153,7 +160,9 @@ export default function OrdenCompraDrawer({ ordenCompra, clientes, procesos, fac
                 <input type="text" list="lista-contratos-oc" value={form.Contrato} onChange={e => {
                   const contrato = e.target.value;
                   const matched = procesos.find(p => p.NumeroContrato === contrato);
-                  setForm(prev => aplicarReglaContrato({...prev, Contrato: contrato, Proceso: matched ? matched.Radicado : prev.Proceso}));
+                  // Al elegir un contrato que es de un proceso, se completa también el cliente (si todavía no se había elegido uno).
+                  const clienteDelProceso = matched ? clientes.find(c => String(c.RazonSocial || '').trim() === String(matched.Cliente || '').trim()) : null;
+                  setForm(prev => aplicarReglaContrato({...prev, Contrato: contrato, Proceso: matched ? matched.Radicado : prev.Proceso, ...(clienteDelProceso && !prev.CodigoCliente ? { CodigoCliente: String(clienteDelProceso.id), Ciudad: clienteDelProceso.Ciudad || prev.Ciudad || 'Bogota D.C' } : {})}));
                 }} placeholder="Escribe para buscar…" />
                 <datalist id="lista-contratos-oc">
                   {procesos.filter(p => p.NumeroContrato).map(p => (
@@ -165,6 +174,9 @@ export default function OrdenCompraDrawer({ ordenCompra, clientes, procesos, fac
                 )}
                 {linkedProceso && !contratoSinNumeroCorto(form.Contrato) && (
                   <div className="field-info">Numero corto: {linkedProceso.Radicado || "—"}</div>
+                )}
+                {linkedProceso && linkedCliente && linkedProceso.Cliente && String(linkedProceso.Cliente).trim() !== String(linkedCliente.RazonSocial || '').trim() && !contratoSinNumeroCorto(form.Contrato) && (
+                  <div className="field-warning">Este contrato es del cliente «{linkedProceso.Cliente}», pero la orden está a nombre de «{linkedCliente.RazonSocial}». Revise cuál es el correcto.</div>
                 )}
               </div>
             </div>
@@ -234,7 +246,11 @@ export default function OrdenCompraDrawer({ ordenCompra, clientes, procesos, fac
             </div>
           </div>
         </div>
-        <div className="drawer-foot">
+        <div className="drawer-foot" style={{flexWrap:'wrap'}}>
+          {(() => { const dup = duplicadoDeOrden(form, ordenesCompra, ordenCompra.id, getEstadoOrdenes()); return dup && dupVisto === dup.id ? (
+            <div className="field-warning" role="alert" style={{flexBasis:'100%', margin:'0 0 8px'}}>
+              <strong>Ojo: ya existe la orden {ordenCompraNumero(dup)}</strong> del contrato «{dup.Contrato}» con la misma etapa («{dup.EtapaContrato}»){dup.Proceso ? ', proceso ' + dup.Proceso : ''}. Si es otra orden distinta, presione «Guardar cambios» otra vez; si no, ciérrela y use la que ya está.
+            </div>) : null; })()}
           <button className="btn-primary btn-primary-oc" onClick={handleSave} disabled={saving}>
             {saving && <span className="btn-spinner" />}{saving ? "Guardando…" : "Guardar cambios"}
           </button>
