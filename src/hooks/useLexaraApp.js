@@ -182,6 +182,7 @@ export function useLexaraApp(){
       }
       const r = await crearBorradorSolicitudDocumento({ tipo, documento, clientes, colaboradores, pdf, anexos });
       if(anexos && anexos.avisos && anexos.avisos.length) notify('Ojo con los anexos de la orden de compra: ' + anexos.avisos.join(' '), 'info');
+      if(anexos && anexos.enlaces && anexos.enlaces.length) notify('Estos anexos pesan más de 3 MB y van en el correo como ENLACE, no como adjunto: ' + anexos.enlaces.map(e => e.nombre).join(', ') + '. Si el destinatario los necesita adjuntos, agréguelos a mano al borrador.', 'info');
       const quien = r.para ? 'para ' + r.para + ' con copia a Gerencia' : 'sin destinatario (escríbelo tú) y con copia a Gerencia';
       notify(r.enBuzonPropio
         ? '⚠ Creé el correo ' + etiqueta + ' en TUS Borradores (Microsoft no encontró el buzón de ' + r.remitente + '), ' + quien + ': cambia el «De» a Soporte si tienes permiso.'

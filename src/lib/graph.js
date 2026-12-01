@@ -3680,7 +3680,40 @@ export async function armarAnexosDeCobro(config, rutasEntidad, orden, procesos){
   if(lista && lista.status === 'ok'){
     const contratos = lista.archivos.filter(a => /^\s*0[\s.\-_]*contrato/i.test(a.sub || '')).slice(0, 3);
     if(contratos.length) for(const a of contratos) await anexar(a);
-    else avisos.push('La carpeta del proceso no tiene archivos en «0. Contrato»: no se anexó la propuesta ni el contrato.');
+    else{
+      // «0. Contrato» vacía (procesos anteriores, o la propuesta quedó en otro sitio): se busca la propuesta/contrato por otros caminos, del más seguro al menos.
+      let hallados = [];
+      const ya = new Set();
+      const agregar = a => { const k = a.driveId + '/' + a.id; if(!ya.has(k)){ ya.add(k); hallados.push(a); } };
+      const contratoTxt = normalize(orden.Contrato || '');
+      // 1) el «Link contrato» del proceso (archivo, o carpeta con la propuesta adentro)
+      const lc = proceso.LinkContrato; const urlLc = lc ? (typeof lc === 'object' ? (lc.Url || '') : String(lc)) : '';
+      if(urlLc){
+        try{
+          const it = await graphFetch('/shares/' + codificarUrlCompartida(urlLc) + '/driveItem?$select=id,name,size,file,folder,webUrl,parentReference');
+          const dId = it.parentReference && it.parentReference.driveId;
+          if(it.file) agregar({ nombre: it.name, id: it.id, driveId: dId, size: it.size || 0, webUrl: it.webUrl || '' });
+          else if(it.folder && dId) (await listarHijos(dId, it.id)).filter(h => h.file).slice(0, 3).forEach(h => agregar({ nombre: h.name, id: h.id, driveId: dId, size: h.size || 0, webUrl: h.webUrl || '' }));
+        }catch(e){ /* el link no se pudo resolver: se sigue con los otros caminos */ }
+      }
+      // 2) en la carpeta del proceso (raíz o cualquier subcarpeta): archivos que se llamen propuesta/contrato, que empiecen por «Pro …», o que lleven el número del contrato
+      if(!hallados.length){
+        lista.archivos.filter(a => /propuesta|contrato|^pro[\s.\-_]/i.test(a.nombre) || (contratoTxt.length >= 6 && normalize(a.nombre).includes(contratoTxt))).slice(0, 3).forEach(agregar);
+      }
+      // 3) la carpeta central de propuestas (Propuesta de servicios): el PDF con el mismo nombre que el contrato («Pro 29 Julio 2021 - ENTIDAD.pdf»)
+      if(!hallados.length && contratoTxt.length >= 6){
+        try{
+          const driveId = await resolverDriveIdRaiz(config);
+          const res = await graphFetch('/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_PROPUESTAS).replace(/%2F/g, '/') + ':/children?$select=id,name,file,size,webUrl&$top=200');
+          (res.value || []).filter(h => h.file && /\.pdf$/i.test(h.name) && normalize(h.name).startsWith(contratoTxt)).slice(0, 2).forEach(h => agregar({ nombre: h.name, id: h.id, driveId, size: h.size || 0, webUrl: h.webUrl || '' }));
+        }catch(e){ /* sin carpeta central de propuestas */ }
+      }
+      if(hallados.length) for(const a of hallados) await anexar(a);
+      else{
+        const subs = [...new Set(lista.archivos.map(a => a.sub).filter(Boolean))];
+        avisos.push('No encontré la propuesta ni el contrato «' + (orden.Contrato || '') + '»: «0. Contrato» está vacía' + (subs.length ? ' (la carpeta tiene: ' + subs.join(', ') + ')' : '') + ', el proceso no tiene el «Link contrato» y no hay un archivo con ese nombre. Cópiela a «0. Contrato» y vuelva a crear el correo.');
+      }
+    }
   }else if(lista){ avisos.push('No encontré la carpeta del proceso en SharePoint: no se anexaron el contrato ni la pieza judicial.'); }
   const val = await leerValidacionCobro(config, orden.Contrato, orden.EtapaContrato);
   if(val && val.pieza && val.pieza.id) await anexar({ nombre: val.pieza.nombre, id: val.pieza.id, driveId: val.pieza.driveId, size: val.pieza.size || 0, webUrl: val.pieza.webUrl || '' });

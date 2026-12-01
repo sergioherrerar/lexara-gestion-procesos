@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (299)
+- **Correo de la orden de compra: ahora busca la propuesta o el contrato por más caminos.** Antes solo miraba la subcarpeta «0. Contrato» del proceso; si estaba vacía (procesos anteriores, o la propuesta guardada en otro sitio) el correo salía sin la propuesta. Ahora, si «0. Contrato» no tiene archivos, busca en este orden: (1) el **«Link contrato»** del proceso (archivo o carpeta), (2) cualquier archivo de la carpeta del proceso que se llame propuesta/contrato, que empiece por «Pro …» o que lleve el número del contrato, y (3) el PDF con ese nombre en la carpeta central de **Propuestas**. Si no la encuentra, el aviso dice qué subcarpetas tiene el proceso. Además, si un anexo pesa más de 3 MB (límite de Outlook para adjuntar) y va como enlace, ahora el portal lo avisa con su nombre. Sin probar en vivo.
+
 ## 2026-12-01 (298)
 - **Etapas por cobrar: accesos rápidos a la carpeta del proceso y al expediente de SAMAI.** Debajo del número y el cliente de cada fila (en «Por cobrar» y en «Con orden de compra, falta facturar») ahora aparecen los enlaces **Carpeta** (abre la carpeta del proceso en SharePoint) y, si el proceso es de lo contencioso administrativo, **Expediente SAMAI** (abre directo el expediente digital en SAMAI, con el radicado y la corporación ya armados; pide la sesión de SAMAI). Si el proceso no tiene el link a la carpeta, dice «Sin carpeta vinculada». Esto sirve para identificar más rápido la pieza que demuestra la etapa. SAMAI solo aplica a procesos administrativos: en los laborales y demás de la jurisdicción ordinaria solo sale la carpeta.
 
