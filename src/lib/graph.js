@@ -1806,6 +1806,20 @@ async function resolverCarpetaLexIAOneDrive(urlCarpeta){
   return carpetaLexIAOneDrive;
 }
 
+// Dirección de la carpeta de UNA tutela («28516 Tutela», o «Tutela 28516» en las dos más antiguas) dentro de la carpeta de tutelas de OneDrive, o null si todavía no existe (se crea al leer la tutela con LexIA).
+export async function urlCarpetaDeTutela(urlCarpeta, numeroTutela){
+  const n = String(numeroTutela ?? '').trim();
+  if(!urlCarpeta || !n) return null;
+  const base = await resolverCarpetaLexIAOneDrive(urlCarpeta);
+  for(const nombre of [`${n} Tutela`, `Tutela ${n}`]){
+    try{
+      const it = await graphFetch(`/drives/${base.driveId}/items/${base.folderId}:/${encodeURIComponent(nombre)}?$select=id,webUrl,folder`);
+      if(it && it.webUrl) return it.webUrl;
+    }catch(e){ if(!/Graph 404|404/.test(String((e && e.message) || e))) throw e; }
+  }
+  return null;
+}
+
 // Nombre fijo (no lleva fecha) — así una re-extracción de la misma tutela
 // ACTUALIZA el mismo archivo en vez de ir acumulando copias.
 // Orden "N Tutela" (2026-09-29, pedido explícito del usuario viendo la

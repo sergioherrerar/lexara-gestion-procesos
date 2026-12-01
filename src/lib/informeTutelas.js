@@ -138,6 +138,52 @@ async function construirPDFTutelas(tutelas, fechaNotificacionISO, fechaVencimien
   return { doc, nombreArchivo: `Tutelas Notificadas y con vencimiento ${fechaNotificacion}.pdf` };
 }
 
+// Excel hermano del PDF (2026-12-01, pedido del usuario): las mismas dos tablas del PDF (Tutelas Notificadas y Tutelas con Vencimiento) en una sola hoja, con el formato Lexara: barra de título verde, encabezado verde
+// #004941 en Aptos Narrow blanco, filas alternadas, números (Ítem y No Tutela) a la derecha y fila de cierre «Total de registros: N» en verde claro. Se adjunta al correo de tutelas junto al PDF.
+export async function construirExcelTutelasNotifVenc(tutelas, fechaNotificacionISO, fechaVencimientoISO){
+  const { fechaVencimiento, fechaNotificacion } = calcularFechasInforme(fechaNotificacionISO, fechaVencimientoISO);
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Notificadas y vencimiento', { views: [{ showGridLines: false }] });
+  ws.columns = [{ width: 8 }, { width: 14 }, { width: 58 }, { width: 26 }];
+  const BORDE = { style: 'thin', color: { argb: 'FFE0E2E0' } };
+  const bordes = { top: BORDE, bottom: BORDE, left: BORDE, right: BORDE };
+  const t1 = ws.addRow(['Tutelas notificadas y vencimiento']); ws.mergeCells(t1.number, 1, t1.number, 4);
+  t1.getCell(1).font = { name: 'Aptos Narrow', size: 16, bold: true, color: { argb: COLOR_ENCABEZADO_XLSX } }; t1.height = 26;
+  const t2 = ws.addRow([fechaHoraLarga(new Date())]); ws.mergeCells(t2.number, 1, t2.number, 4);
+  t2.getCell(1).font = { name: 'Aptos Narrow', size: 10, color: { argb: 'FF1C2624' } }; t2.getCell(1).alignment = { horizontal: 'right' };
+  ws.addRow([]);
+  const seccion = (titulo, filas) => {
+    const barra = ws.addRow([titulo]); ws.mergeCells(barra.number, 1, barra.number, 4);
+    barra.height = 22;
+    const c = barra.getCell(1);
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_ENCABEZADO_XLSX } };
+    c.font = { name: 'Aptos Narrow', size: 12, bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+    estilizarEncabezadoXlsx(ws.addRow(['Ítem', 'No Tutela', 'Cliente', 'Tipo Respuesta']));
+    filas.forEach((tt, i) => {
+      const nt = tt.NoTutela == null || tt.NoTutela === '' ? '—' : (Number.isFinite(Number(tt.NoTutela)) ? Number(tt.NoTutela) : tt.NoTutela);
+      const r = ws.addRow([i + 1, nt, tt.Cliente || '—', tt.TipoRespuesta || '—']);
+      r.eachCell((cell, col) => {
+        cell.font = { name: 'Aptos Narrow', size: 11, color: { argb: 'FF1C2624' } };
+        cell.border = bordes;
+        cell.alignment = { vertical: 'middle', wrapText: true, horizontal: col <= 2 ? 'right' : 'left' };
+        if(i % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F8F7' } };
+      });
+    });
+    const total = ws.addRow([`Total de registros: ${filas.length}`]); ws.mergeCells(total.number, 1, total.number, 4);
+    const ct = total.getCell(1);
+    ct.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF52BBB5' } };
+    ct.font = { name: 'Aptos Narrow', size: 11, bold: true, color: { argb: COLOR_ENCABEZADO_XLSX } }; ct.alignment = { horizontal: 'right', vertical: 'middle' };
+    total.height = 20;
+    ws.addRow([]);
+  };
+  seccion(`Tutelas Notificadas (${fechaCorta(fechaNotificacion)})`, filasPorFecha(tutelas, 'FechaNotificacion', fechaNotificacion));
+  seccion(`Tutelas con Vencimiento (${fechaCorta(fechaVencimiento)})`, filasPorFecha(tutelas, 'FechaVencimiento', fechaVencimiento));
+  ws.pageSetup = { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  const buffer = await wb.xlsx.writeBuffer();
+  return { buffer, nombreArchivo: `Tutelas Notificadas y con vencimiento ${fechaNotificacion}.xlsx` };
+}
+
 export async function generarInformeTutelasPDF(tutelas, fechaNotificacionISO, fechaVencimientoISO){
   const { doc, nombreArchivo } = await construirPDFTutelas(tutelas, fechaNotificacionISO, fechaVencimientoISO);
   doc.save(nombreArchivo);
@@ -333,7 +379,7 @@ export async function enviarBorradorTutelasGraph(tutelas, fechaNotificacionISO, 
   const asunto = `Notificación de Tutelas del (${fechaCorta(fechaNotificacion)}) y Vencimiento de las respuestas del (${fechaCorta(fechaVencimiento)})`;
   const htmlBody = `<html><body style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#1c2624;">` +
     `<p>Buenos días,</p>` +
-    `<p>En el documento adjunto se encuentran las tutelas asignadas el día <strong>${fechaLargaSinHora(fechaNotificacion)}</strong>, así como aquellas que se encuentran en término de vencimiento el día <strong>${fechaLargaSinHora(fechaVencimiento)}</strong>.</p>` +
+    `<p>En los documentos adjuntos (PDF y Excel) se encuentran las tutelas asignadas el día <strong>${fechaLargaSinHora(fechaNotificacion)}</strong>, así como aquellas que se encuentran en término de vencimiento el día <strong>${fechaLargaSinHora(fechaVencimiento)}</strong>.</p>` +
     tablaHtml(`Contestaciones con Vencimiento (${fechaCorta(fechaVencimiento)})`, vencimiento) +
     tablaHtml('Tutelas Asignadas el Día Anterior', notificadas) +
     firmaHtml('ariana') +
@@ -341,6 +387,12 @@ export async function enviarBorradorTutelasGraph(tutelas, fechaNotificacionISO, 
 
   const { doc, nombreArchivo } = await construirPDFTutelas(tutelas, fechaNotificacionISO, fechaVencimientoISO);
   const adjuntoBase64 = arrayBufferABase64(doc.output('arraybuffer'));
+  const adjuntos = [{ nombre: nombreArchivo, contentType: 'application/pdf', base64: adjuntoBase64 }];
+  // Excel con las mismas tablas, formato Lexara (si por algo no se pudo armar, el correo sale igual con el PDF)
+  try{
+    const x = await construirExcelTutelasNotifVenc(tutelas, fechaNotificacionISO, fechaVencimientoISO);
+    adjuntos.push({ nombre: x.nombreArchivo, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', base64: arrayBufferABase64(x.buffer) });
+  }catch(err){ console.error('No se pudo armar el Excel de tutelas notificadas y vencimiento:', err); }
 
   return crearBorradorConImagenesInline({
     to: DESTINATARIO_TO,
@@ -348,7 +400,7 @@ export async function enviarBorradorTutelasGraph(tutelas, fechaNotificacionISO, 
     subject: asunto,
     htmlBody,
     imagenes: [await firmaComoImagenInline('ariana')],
-    adjuntos: [{ nombre: nombreArchivo, contentType: 'application/pdf', base64: adjuntoBase64 }],
+    adjuntos,
     buzon: buzon || undefined,
   });
 }

@@ -3,6 +3,8 @@ import { ICON_SVG, TUTELAS_REMITENTES_PERMITIDOS } from '../config';
 import { fmtDate, listarEnviadosConAdjuntos, mensajeError } from '../lib/graph';
 import { contestacionesDeEnviados, enviadasPorTutela, vencimientoEfectivo } from '../lib/contestacionesEnviadas';
 import { cargarModulo } from '../lib/cargaModulo';
+import { chipVencimiento, coincideFiltroVencimiento, textoBuscableTutela } from '../lib/tutelasSeguimiento';
+import { generarExcelListaTutelas } from '../lib/tutelasExcel';
 import IconButton, { IconTextButton } from './IconButton';
 import ColumnHeaderMenu from './ColumnHeaderMenu';
 import TableScrollWrap from './TableScrollWrap';
@@ -29,6 +31,7 @@ const COLUMNS = [
   {key:'fechaVencimiento', label:'Vencimiento', value: t => t.FechaVencimiento || "", labelColor:'#d64541'},
   {key:'fechaNotificacion', label:'Fecha Notificación', value: t => t.FechaNotificacion || ""},
   {key:'tema', label:'Tema', value: t => t.Tema || ""},
+  {key:'abogado', label:'Abogado Respuesta', value: t => t.AbogadoRespuesta || ""},
   {key:'acciones', label:'Acciones', filterable:false},
 ];
 
@@ -69,6 +72,8 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   const [revisando, setRevisando] = useState(false);
   const [errorRevision, setErrorRevision] = useState('');   // por qué falló la última revisión (la automática no muestra avisos)
   const [filtroEnvio, setFiltroEnvio] = useState('todas'); // 'todas' | 'porContestar' | 'enviadas'
+  const [filtroVenc, setFiltroVenc] = useState('todas');   // 'todas' | 'hoy' | 'semana' | 'vencidas'
+  const [generandoExcel, setGenerandoExcel] = useState(false);
   const desdeISO = (() => { const d = new Date(); d.setDate(d.getDate() - DIAS_SEGUIMIENTO); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); })();
   function estadoDe(t){
     const venc = String(t.FechaVencimiento||"").slice(0,10);
@@ -82,6 +87,8 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
     return { estado: ef.fecha < hoyISO() ? 'vencida' : 'porContestar', ampliado: ef.ampliado, vence: ef.fecha };
   }
   function fechaHoraCorta(iso){
+    // Fecha sola (aaaa-mm-dd, p. ej. marcada a mano desde la ficha): sin hora y sin correr el día por el huso horario.
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7);
     const d = new Date(iso);
     if(isNaN(d)) return '';
     return d.toLocaleDateString('es-CO', {day:'2-digit', month:'2-digit'}) + ' ' + d.toLocaleTimeString('es-CO', {hour:'2-digit', minute:'2-digit', hour12:false});
@@ -111,7 +118,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveMode, tutelas.length]);
   const textoEstado = t => { const e = estadoDe(t); return !e ? '' : e.estado === 'enviada' ? 'Enviada' : e.estado === 'vencida' ? 'Sin envío reconocido' : 'Por contestar'; };
-  const columnas = useMemo(() => [...COLUMNS.slice(0, 8), { key:'contestacion', label:'Contestación', value: textoEstado }, ...COLUMNS.slice(8)],
+  const columnas = useMemo(() => [...COLUMNS.slice(0, 9), { key:'contestacion', label:'Contestación', value: textoEstado }, ...COLUMNS.slice(9)],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [envios, tutelas]);
   const query = (searchQuery||"").trim().toLowerCase();
@@ -123,10 +130,9 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   // Number() y no localeCompare: "No Tutela" es una columna numérica real
   // (ver nota más abajo), comparar como texto ordenaría mal en cuanto
   // cambiara de cantidad de dígitos (ej. "9" quedaría después de "10").
-  const rows = tutelas.filter(t => (!query ||
-    String(t.NoTutela||"").toLowerCase().includes(query) ||
-    String(t.Cliente||"").toLowerCase().includes(query) ||
-    String(t.Entidad||"").toLowerCase().includes(query)) && rowMatches(t, columnas) && (filtroEnvio === 'todas' || (filtroEnvio === 'enviadas' ? estadoDe(t)?.estado === 'enviada' : ['porContestar','vencida'].includes(estadoDe(t)?.estado))))
+  // Búsqueda (2026-12-01): además de número, cliente y entidad, busca por paciente (Usuario), cédula, juzgado, proceso, abogado, tema, tipo y ciudad.
+  const esEnviada = t => estadoDe(t)?.estado === 'enviada';
+  const rows = tutelas.filter(t => (!query || textoBuscableTutela(t).includes(query)) && rowMatches(t, columnas) && coincideFiltroVencimiento(filtroVenc, t.FechaVencimiento, { enviada: esEnviada(t) }) && (filtroEnvio === 'todas' || (filtroEnvio === 'enviadas' ? estadoDe(t)?.estado === 'enviada' : ['porContestar','vencida'].includes(estadoDe(t)?.estado))))
     .sort((a,b) => (Number(b.NoTutela)||0) - (Number(a.NoTutela)||0));
   const sortedRows = sortRows(rows, columnas);
   // Diferencia por tipo (pedido explícito del usuario 2026-08-31, ajustado
@@ -141,6 +147,25 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   const conteoOtras = tutelasHoy.length - conteoTutela - conteoImpugnacion;
   const enviadasHoy = tutelasHoy.filter(t => estadoDe(t)?.estado === 'enviada').length;
   const hayEstado = !!envios || tutelas.some(t => t.Contestada);
+  // Excel de lo que se está viendo (búsqueda, filtros de columna y chips ya aplicados), con el plazo y el estado de contestación.
+  async function descargarExcelLista(){
+    setGenerandoExcel(true);
+    try{
+      const filas = sortedRows.map(t => {
+        const e = estadoDe(t);
+        const chip = chipVencimiento(t.FechaVencimiento, { enviada: !!e && e.estado === 'enviada', conocido: !!envios || String(t.Contestada||'').trim().toUpperCase() === 'SI' });
+        return { NoTutela: t.NoTutela, Entidad: t.Entidad, Cliente: t.Cliente, TipoRespuesta: t.TipoRespuesta, FechaNotificacion: t.FechaNotificacion, FechaVencimiento: t.FechaVencimiento, Dias: chip ? chip.texto : '', Abogado: t.AbogadoRespuesta, Tema: t.Tema, Contestacion: textoEstado(t), FechaContestacion: e && e.estado === 'enviada' ? e.fecha : '' };
+      });
+      const partes = [];
+      if(query) partes.push('búsqueda «' + searchQuery + '»');
+      if(filtroVenc !== 'todas') partes.push({ hoy:'vencen hoy', semana:'vencen esta semana', vencidas:'vencidas sin contestar' }[filtroVenc]);
+      if(filtroEnvio !== 'todas') partes.push(filtroEnvio === 'enviadas' ? 'enviadas' : 'por contestar');
+      if(hasActiveFilters) partes.push('filtros de columna');
+      await generarExcelListaTutelas(filas, partes.join(', '));
+      notify?.('Excel de la lista generado con ' + filas.length + ' tutelas' + (partes.length ? ' (' + partes.join(', ') + ')' : '') + '.', 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo generar el Excel: ' + mensajeError(err), 'error'); }
+    finally{ setGenerandoExcel(false); }
+  }
 
   return (
     <div className="view">
@@ -209,6 +234,12 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
           flex-wrap) empujaba el título hacia abajo en pantallas angostas.
           Alineada a la derecha, también pedido explícito. */}
       <div style={{display:'flex', gap:10, flexWrap:'wrap', justifyContent:'flex-end', alignItems:'center', marginBottom:16}}>
+        <span style={{display:'inline-flex', gap:6, flexWrap:'wrap'}} role="group" aria-label="Filtrar por vencimiento">
+          {[['todas','Todos los vencimientos'],['hoy','Vencen hoy'],['semana','Esta semana'],...(hayEstado ? [['vencidas','Vencidas sin contestar']] : [])].map(([k, etiqueta]) => (
+            <button key={k} type="button" className={"filter-chip" + (filtroVenc === k ? " active" : "")} aria-pressed={filtroVenc === k} onClick={() => setFiltroVenc(k)}>{etiqueta}</button>
+          ))}
+        </span>
+        <IconTextButton icon="excel" variant="secondary" disabled={generandoExcel || !sortedRows.length} onClick={descargarExcelLista}>{generandoExcel ? 'Generando…' : 'Excel de esta lista'}</IconTextButton>
         {hayEstado && (
           <span style={{display:'inline-flex', gap:6, marginRight:'auto', flexWrap:'wrap'}}>
             {[['todas','Todas'],['porContestar','Por contestar'],['enviadas','Enviadas']].map(([k, etiqueta]) => (
@@ -239,9 +270,10 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
                 <td>{t.Entidad || "—"}</td>
                 <td>{t.Cliente || "—"}</td>
                 <td>{t.TipoRespuesta || "—"}</td>
-                <td>{fmtDate(t.FechaVencimiento)}</td>
+                <td>{fmtDate(t.FechaVencimiento)}{(() => { const c = chipVencimiento(t.FechaVencimiento, { enviada: esEnviada(t), conocido: !!envios || String(t.Contestada||'').trim().toUpperCase() === 'SI' }); return c ? <><br /><span className={"badge badge-" + c.tono} title={c.dias < 0 ? 'Ya pasó la fecha de vencimiento y no hay contestación reconocida' : 'Días de calendario hasta el vencimiento'}>{c.texto}</span></> : null; })()}</td>
                 <td>{fmtDate(t.FechaNotificacion)}</td>
                 <td>{t.Tema || "—"}</td>
+                <td>{t.AbogadoRespuesta || "—"}</td>
                 <td>{(() => { const e = estadoDe(t); if(!e) return "—"; return e.estado === 'enviada' ? <span className="badge badge-verde" title="Contestación enviada desde Tutelas@">Enviada{e.fecha ? ' ' + fechaHoraCorta(e.fecha) : ''}</span> : e.estado === 'vencida' ? <span className="badge badge-naranja" title={'Era para el ' + fmtDate(e.vence) + (e.ampliado ? ' (plazo ampliado por el aplazamiento enviado)' : '') + ' y no encontré el correo de contestación en Tutelas@. Verifica antes de darla por vencida: puede haber salido con otro número o desde otro buzón.'}>Sin envío reconocido</span> : <span className="badge badge-naranja" title={e.ampliado ? 'Plazo ampliado un día hábil por el aplazamiento ya enviado: vence ' + fmtDate(e.vence) : undefined}>Por contestar{e.ampliado ? ' · +' + e.ampliado + ' día hábil' : ''}</span>; })()}</td>
                 <td style={{whiteSpace:'nowrap'}}>
                   <div className="row-actions">
@@ -252,7 +284,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan={10}><div className="empty-state"><div className="mark" dangerouslySetInnerHTML={{__html: ICON_SVG}} />No hay tutelas para mostrar.</div></td></tr>
+              <tr><td colSpan={11}><div className="empty-state"><div className="mark" dangerouslySetInnerHTML={{__html: ICON_SVG}} />No hay tutelas para mostrar.</div></td></tr>
             )}
           </tbody>
         </table>

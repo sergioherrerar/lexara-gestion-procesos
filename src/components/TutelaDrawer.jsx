@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import { FieldCard, RichTextEditor } from './FormFields';
 import { IconTextButton } from './IconButton';
-import { temasParaPrestacion, abogadosDisponibles, nombreAbogadoCanonico } from '../lib/graph';
+import { temasParaPrestacion, abogadosDisponibles, nombreAbogadoCanonico, urlCarpetaDeTutela, mensajeError } from '../lib/graph';
+import { avisosDeGuardado, soloDigitos, hoyISO } from '../lib/tutelasSeguimiento';
+import { calcularVencimientoDias } from '../lib/vencimientoTutela';
+import { abrirEnRamaJudicial } from '../lib/ramaJudicial';
 import { DEPARTAMENTOS_COLOMBIA, municipiosDe } from '../lib/colombiaGeo';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { SI_NO, TIPO_VINCULACION_OPCIONES, PRESTACION_OPCIONES, TIPO_RESPUESTA_OPCIONES, ENTIDAD_DEFECTO, ENTIDAD_OPCIONES_TUTELAS, CLIENTE_OPCIONES_TUTELAS } from '../lib/borradorTutela';
@@ -56,14 +59,25 @@ function emptyForm(tutela){
 export default function TutelaDrawer({
   tutela, temas, colaboradores, liveMode, onClose, onSave, onDelete,
   onCreateTema, onSaveTema, saving, canWrite = true,
+  tutelas = [], procesos = [], config, notify, onAbrirProceso, onMarcarContestada,
 }){
   const [form, setForm] = useState(null);
   const [showEditarTema, setShowEditarTema] = useState(false);
   const [nombreTema, setNombreTema] = useState("");
+  // Avisos al guardar (no bloquean): la primera vez que se presiona «Guardar cambios» con avisos se muestran; si se vuelve a presionar con los mismos avisos, se guarda.
+  const [avisosVistos, setAvisosVistos] = useState(null);   // { lista, clave } | null
+  // Calculadora de vencimiento y «marcar como contestada» a mano
+  const [calcAbierta, setCalcAbierta] = useState(false);
+  const [calcDias, setCalcDias] = useState("");
+  const [calcCalendario, setCalcCalendario] = useState(false);
+  const [calcHora, setCalcHora] = useState("");
+  const [fechaContest, setFechaContest] = useState(() => hoyISO());
+  const [ocupado, setOcupado] = useState("");   // 'carpeta' | 'contestada'
 
   useEffect(() => {
     setForm(tutela ? emptyForm(tutela) : null);
     setShowEditarTema(false);
+    setAvisosVistos(null); setCalcAbierta(false); setCalcDias(""); setCalcCalendario(false); setCalcHora(""); setFechaContest(hoyISO());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tutela]);
 
@@ -109,7 +123,45 @@ export default function TutelaDrawer({
     setShowEditarTema(false);
   }
 
-  function handleSave(){ onSave(form); }
+  function handleSave(){
+    const lista = avisosDeGuardado(form, tutelas, tutela.id);
+    const clave = lista.join('|');
+    if(lista.length && (!avisosVistos || avisosVistos.clave !== clave)){ setAvisosVistos({ lista, clave }); return; }
+    setAvisosVistos(null);
+    onSave(form);
+  }
+
+  // Calculadora de vencimiento: días que dio el juez + notificación (+ hora en que el juzgado la envió) → fecha en días hábiles.
+  const calc = calcAbierta ? calcularVencimientoDias(form.FechaNotificacion, calcDias, { calendario: calcCalendario, hhmm: calcHora }) : null;
+
+  // Accesos rápidos
+  const radicadoTutela = soloDigitos(form.Proceso).length === 23 ? soloDigitos(form.Proceso) : "";
+  const procesoRelacionado = (() => {
+    const num = String(form.Proceso || "").trim();
+    if(!num) return null;
+    const d = soloDigitos(num);
+    return (procesos || []).find(p => (d.length === 23 && soloDigitos(p.NoCompleto).includes(d)) || (!!p.Radicado && String(p.Radicado).trim() === num)) || null;
+  })();
+  async function abrirCarpetaTutela(){
+    if(!liveMode){ notify?.("En modo demo no se abre la carpeta: necesita la sesión real.", 'info'); return; }
+    setOcupado('carpeta');
+    try{
+      const url = await urlCarpetaDeTutela(config?.TUTELAS_ONEDRIVE_CARPETA_URL, form.NoTutela);
+      if(url) window.open(url, '_blank', 'noopener,noreferrer');
+      else notify?.("Esta tutela todavía no tiene carpeta («" + form.NoTutela + " Tutela»): se crea cuando se lee el correo con LexIA.", 'info');
+    }catch(err){ console.error(err); notify?.("No se pudo abrir la carpeta de la tutela: " + mensajeError(err), 'error'); }
+    finally{ setOcupado(""); }
+  }
+  async function marcarContestada(){
+    if(!onMarcarContestada || !tutela.id) return;
+    setOcupado('contestada');
+    try{
+      const n = await onMarcarContestada([{ id: tutela.id, fecha: fechaContest || hoyISO() }], false);
+      if(n) notify?.("Marcada como contestada el " + String(fechaContest || hoyISO()).split('-').reverse().join('-') + ".", 'success');
+    }catch(err){ console.error(err); notify?.("No se pudo marcar como contestada: " + mensajeError(err), 'error'); }
+    finally{ setOcupado(""); }
+  }
+  const yaContestada = String(tutela.Contestada || "").trim().toUpperCase() === 'SI';
 
   const clienteNombres = [...CLIENTE_OPCIONES_TUTELAS];
   if(form.Cliente && !clienteNombres.includes(form.Cliente)) clienteNombres.unshift(form.Cliente);
@@ -203,6 +255,26 @@ export default function TutelaDrawer({
               <FieldCard label="Fecha Vencimiento">
                 <input type="date" value={form.FechaVencimiento} onChange={e => setField('FechaVencimiento', e.target.value)} readOnly={!canWrite} />
               </FieldCard>
+              {canWrite && (
+                <FieldCard label="Calcular vencimiento" full>
+                  <button type="button" className="clear-filters-link" onClick={() => setCalcAbierta(v => !v)} aria-expanded={calcAbierta}>{calcAbierta ? 'Ocultar la calculadora' : 'Calcular con los días que dio el juez'}</button>
+                  {calcAbierta && (
+                    <div style={{marginTop:10, padding:12, border:'1px solid var(--gris-linea)', borderRadius:8, background:'var(--gris-claro)', display:'grid', gap:10}}>
+                      <div style={{display:'flex', gap:12, flexWrap:'wrap', alignItems:'flex-end'}}>
+                        <label className="field" style={{margin:0}}>Días del término
+                          <input type="number" min="1" max="60" value={calcDias} onChange={e => setCalcDias(e.target.value)} style={{width:110}} />
+                        </label>
+                        <label className="field" style={{margin:0}} title="Si el juzgado remitió la notificación después de las 5:00 p. m. o en un día no hábil, se entiende surtida el día hábil siguiente">Hora en que el juzgado la envió (opcional)
+                          <input type="time" value={calcHora} onChange={e => setCalcHora(e.target.value)} />
+                        </label>
+                        <label style={{display:'inline-flex', gap:6, alignItems:'center'}}><input type="checkbox" checked={calcCalendario} onChange={e => setCalcCalendario(e.target.checked)} /> Días calendario (el juez lo dijo expresamente)</label>
+                      </div>
+                      <div className="rama-res-suave">{calc && calc.explicacion}</div>
+                      <div><button type="button" className="btn-secondary" disabled={!calc || !calc.fecha} onClick={() => { setField('FechaVencimiento', calc.fecha); setCalcAbierta(false); }}>Usar {calc && calc.fecha ? calc.fecha.split('-').reverse().join('-') : 'esta fecha'} como vencimiento</button></div>
+                    </div>
+                  )}
+                </FieldCard>
+              )}
               <FieldCard label="Tipo Respuesta">
                 <select value={form.TipoRespuesta} onChange={e => setField('TipoRespuesta', e.target.value)} disabled={!canWrite}>
                   <option value="">— seleccionar —</option>
@@ -254,6 +326,27 @@ export default function TutelaDrawer({
             </div>
           </div>
 
+          {!esNuevo && (
+            <div className="field-section">
+              <h4>Accesos rápidos</h4>
+              <div style={{display:'flex', gap:10, flexWrap:'wrap', alignItems:'center'}}>
+                <button type="button" className="btn-secondary" onClick={abrirCarpetaTutela} disabled={ocupado === 'carpeta' || !form.NoTutela} title="Abre la carpeta de esta tutela en OneDrive (el correo, la tutela, los anexos y la lectura de LexIA)">{ocupado === 'carpeta' ? 'Buscando…' : 'Carpeta de la tutela'}</button>
+                <button type="button" className="btn-secondary" onClick={() => { onClose(); onAbrirProceso?.(procesoRelacionado.id); }} disabled={!procesoRelacionado || !onAbrirProceso} title={procesoRelacionado ? 'Abre el proceso ' + (procesoRelacionado.Radicado || '') + ' en Procesos judiciales' : 'El campo «Proceso» no coincide con ningún proceso de Procesos judiciales'}>Abrir el proceso{procesoRelacionado && procesoRelacionado.Radicado ? ' ' + procesoRelacionado.Radicado : ''}</button>
+                <button type="button" className="btn-secondary" onClick={() => abrirEnRamaJudicial({ NoCompleto: radicadoTutela }, notify)} disabled={!radicadoTutela} title={radicadoTutela ? 'Abre la consulta de procesos de la Rama Judicial y copia el radicado' : 'Escriba el número de 23 dígitos en «Proceso» para consultarlo en la Rama'}>Consultar en la Rama</button>
+              </div>
+              {canWrite && (
+                <div style={{marginTop:12, display:'flex', gap:10, flexWrap:'wrap', alignItems:'center'}}>
+                  {yaContestada
+                    ? <span className="badge badge-verde">Contestada{tutela.FechaContestacion ? ' el ' + String(tutela.FechaContestacion).slice(0, 10).split('-').reverse().join('-') : ''}</span>
+                    : <>
+                        <label style={{display:'inline-flex', gap:6, alignItems:'center'}}>Contestada el <input type="date" value={fechaContest} onChange={e => setFechaContest(e.target.value)} /></label>
+                        <button type="button" className="btn-secondary" onClick={marcarContestada} disabled={ocupado === 'contestada' || !onMarcarContestada} title="Para cuando la contestación salió por otro número o buzón y el portal no la reconoció: queda guardada como contestada, con esa fecha">{ocupado === 'contestada' ? 'Guardando…' : 'Marcar como contestada'}</button>
+                      </>}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="field-section">
             <h4>Enlaces y contacto</h4>
             <div className="field-card-grid">
@@ -278,7 +371,14 @@ export default function TutelaDrawer({
             </div>
           </div>
         </div>
-        <div className="drawer-foot">
+        <div className="drawer-foot" style={{flexWrap:"wrap"}}>
+          {canWrite && avisosVistos && (
+            <div className="field-warning" role="alert" style={{flexBasis:'100%', margin:'0 0 8px'}}>
+              <strong>Revise antes de guardar:</strong>
+              <ul style={{margin:'4px 0 6px 18px', padding:0}}>{avisosVistos.lista.map(a => <li key={a}>{a}</li>)}</ul>
+              <span>Si está bien así, presione «Guardar cambios» otra vez; si no, corrija el dato.</span>
+            </div>
+          )}
           {canWrite ? (
             <>
               <button className="btn-primary" onClick={handleSave} disabled={saving}>

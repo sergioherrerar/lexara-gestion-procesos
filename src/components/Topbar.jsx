@@ -13,6 +13,8 @@ import { pendientesDePersona } from '../lib/pendientesPersona';
 import { nombreAbogadoCanonico, cuentaDelPortal } from '../lib/graph';
 import { filasFijasDelMes } from '../lib/pendientesFijosMes';
 import usePendientesFijos from '../hooks/usePendientesFijos';
+import useCorreoTutelasDiario from '../hooks/useCorreoTutelasDiario';
+import { filaCorreoTutelasDiario } from '../lib/tutelasSeguimiento';
 
 // "informes"/"tutelas" faltaban acá desde que se agregaron esos módulos (el
 // <h2> caía al fallback TITLES[view]||view y mostraba el string crudo en
@@ -81,6 +83,7 @@ const TIPOS_CAMPANA = {
   rdl:        { label: 'RDL',       plural: 'RDL',        cls: 'badge-tipo-termino' },   // actuaciones importantes que RDL no reportó (ver useAlertasRDL.js)
   propuestas: { label: 'Propuesta', plural: 'Propuestas', cls: 'badge-tipo-pendiente' },   // propuestas aceptadas sin proceso y por confirmar (ver usePropuestas.js)
   correos:    { label: 'Correo',    plural: 'Correos',    cls: 'badge-tipo-audiencia' },   // audiencias, términos, sentencias… que llegaron al correo de despachos (ver useAlertasCorreos.js)
+  diarios:    { label: 'Diario',    plural: 'Diarios',    cls: 'badge-tipo-pendiente' },   // el correo diario de tutelas notificadas y con vencimiento (ver useCorreoTutelasDiario.js)
   cobros:     { label: 'Cobro',     plural: 'Cobros',     cls: 'badge-tipo-termino' },   // etapas por cobrar y órdenes sin facturar (ver useAlertasCobros.js)   // avisos del informe de redes sociales (ver useAlertasRedes.js)   // pendientes fijos de cada mes de Soporte (ver pendientesFijosMes.js)
 };
 const CUENTA_SOPORTE = 'soporte@lexaraabogados.com';
@@ -101,6 +104,10 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   // Pendientes fijos de cada mes: solo para el perfil de Soporte (y en modo demo, para poder verlos).
   const esSoporte = esDemo || cuentaDelPortal() === CUENTA_SOPORTE;
   const fijos = usePendientesFijos(esSoporte && !esDemo);
+  // Correo diario de tutelas: lo ven Soporte, Ariana y Miguel; se quita cuando el correo ya salió de Tutelas@ o con «Hecho».
+  const esAbogadoDeTutelas = !!nombre && /ariana|miguel/i.test(String(nombre));   // Ariana (su firma va en el correo) y Miguel, que también atiende tutelas
+  const verCorreoTutelas = esSoporte || esAbogadoDeTutelas;
+  const correoTutelas = useCorreoTutelasDiario({ activo: verCorreoTutelas && !esDemo, config });
   // Lo que ya se marcó «Cumplido» en Vencimientos no avisa; y el calendario judicial (vacancia) cambia los días hábiles que se cuentan
   const { cumplidos, marcar: marcarCumplido } = useCumplidos();
   const { version: calVer } = useCalendarioJudicial();
@@ -168,12 +175,13 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
     finally{ setAtendiendoCobro(null); }
   }
   const filas = useMemo(() => {
-    const redes = [...(verRedes ? filasRedes : []), ...filasCobros, ...filasCorreos, ...filasPropuestas, ...rdl.filas];
-    if(!esSoporte) return [...redes, ...filasBase];
     const d = new Date();
     const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const diaria = verCorreoTutelas ? filaCorreoTutelasDiario({ hoy, tutelas, enviadoHoy: correoTutelas.enviadoHoy, hechas: fijos.hechas }) : null;
+    const redes = [...(verRedes ? filasRedes : []), ...filasCobros, ...filasCorreos, ...filasPropuestas, ...rdl.filas, ...(diaria ? [diaria] : [])];
+    if(!esSoporte) return [...redes, ...filasBase];
     return [...redes, ...filasFijasDelMes({ hoy, enviados: fijos.enviados, hechas: fijos.hechas }), ...filasBase];
-  }, [esSoporte, verRedes, filasRedes, filasCobros, filasCorreos, filasPropuestas, rdl.filas, filasBase, fijos.enviados, fijos.hechas]);
+  }, [esSoporte, verRedes, verCorreoTutelas, tutelas, correoTutelas.enviadoHoy, filasRedes, filasCobros, filasCorreos, filasPropuestas, rdl.filas, filasBase, fijos.enviados, fijos.hechas]);
   const urgentes = filas.filter(f => f.vencido || f.color === 'rojo').length;
   const conteo = tipo => filas.filter(f => f.tipo === tipo).length;
   // Resumen por colaborador (solo en «Todo el equipo»): quién tiene cuánto, y al hacer clic en una fila la lista se limita a esa persona.
@@ -186,7 +194,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
     const m = new Map();
     filas.forEach(f => {
       const k = claveResp(f.responsable);
-      if(!m.has(k)) m.set(k, { k, nombre: nombreAbogadoCanonico(String(f.responsable || '').trim()) || 'Sin asignar', audiencias: 0, terminos: 0, pendientes: 0, tutelas: 0, fijos: 0, redes: 0, cobros: 0, correos: 0, propuestas: 0, rdl: 0, total: 0, urgentes: 0 });
+      if(!m.has(k)) m.set(k, { k, nombre: nombreAbogadoCanonico(String(f.responsable || '').trim()) || 'Sin asignar', audiencias: 0, terminos: 0, pendientes: 0, tutelas: 0, fijos: 0, diarios: 0, redes: 0, cobros: 0, correos: 0, propuestas: 0, rdl: 0, total: 0, urgentes: 0 });
       const g = m.get(k);
       g[f.tipo]++; g.total++;
       if(f.vencido || f.color === 'rojo') g.urgentes++;
@@ -217,7 +225,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   }
   return (
     <div className="topbar-campana-wrap" ref={ref}>
-      <button type="button" className={"topbar-campana-btn" + (abierto ? " abierto" : "")} onClick={() => { if(!abierto && esSoporte) fijos.revisar(false); setAbierto(v => !v); }}
+      <button type="button" className={"topbar-campana-btn" + (abierto ? " abierto" : "")} onClick={() => { if(!abierto && esSoporte) fijos.revisar(false); if(!abierto && verCorreoTutelas) correoTutelas.revisar(false); setAbierto(v => !v); }}
         aria-label={filas.length ? `Tienes ${filas.length} pendientes` : 'No tienes pendientes'} aria-expanded={abierto} title="Mis pendientes">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         {filas.length > 0 && <span className={"topbar-campana-badge" + (urgentes ? " urgente" : "")}>{filas.length > 99 ? '99+' : filas.length}</span>}
@@ -248,6 +256,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
                     {g.pendientes > 0 && <span className="badge badge-tipo-pendiente">P {g.pendientes}</span>}
                     {g.tutelas > 0 && <span className="badge badge-tipo-termino">Tut {g.tutelas}</span>}
                     {g.fijos > 0 && <span className="badge badge-tipo-pendiente">M {g.fijos}</span>}
+                    {g.diarios > 0 && <span className="badge badge-tipo-pendiente">D {g.diarios}</span>}
                     {g.redes > 0 && <span className="badge badge-tipo-audiencia">R {g.redes}</span>}
                     {g.cobros > 0 && <span className="badge badge-tipo-termino">C {g.cobros}</span>}
                     {g.correos > 0 && <span className="badge badge-tipo-audiencia">Co {g.correos}</span>}

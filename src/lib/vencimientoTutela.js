@@ -99,6 +99,31 @@ function primerDiaHabilDesde(iso){
   return f;
 }
 
+/**
+ * Calculadora de la ficha de la tutela (2026-12-01): vencimiento a partir de la fecha de notificación y los días que dio el juez. `hhmm` (opcional) es la hora en que el JUZGADO remitió
+ * la notificación: si fue después de las 5:00 p. m. o en día no hábil, se entiende surtida el día hábil siguiente (el término corre desde el día siguiente a esa fecha). `calendario`: días calendario
+ * (si cae en día no hábil pasa al primer día hábil siguiente); si no, días hábiles (sin sábados, domingos ni festivos de Colombia; las tutelas no se suspenden en vacancia judicial).
+ * → { fecha, surtida, explicacion } ('' si faltan datos).
+ */
+export function calcularVencimientoDias(notificacionISO, dias, { calendario = false, hhmm = "" } = {}){
+  const base = fechaISO(notificacionISO);
+  const n = parseInt(String(dias ?? "").replace(/\D/g, ""), 10);
+  if(!base) return { fecha: "", surtida: "", explicacion: "Escriba primero la Fecha Notificación." };
+  if(!(n >= 1 && n <= 60)) return { fecha: "", surtida: "", explicacion: "Escriba los días que dio el juez (de 1 a 60)." };
+  const ef = fechaNotificacionEfectiva(base, hhmm);
+  const surtida = ef.fecha || base;
+  let fecha, nota = "";
+  if(calendario){
+    const c = sumarDiasCalendario(surtida, n);
+    fecha = primerDiaHabilDesde(c);
+    if(fecha !== c) nota = ` ${c} cae en ${motivoDiaNoHabil(c)}: pasa al primer día hábil siguiente.`;
+  }else{
+    fecha = sumarDiasHabilesJudiciales(surtida, n, false);
+  }
+  const explicacion = `${n} día${n === 1 ? "" : "s"} ${calendario ? "calendario" : "hábil" + (n === 1 ? "" : "es")} desde la notificación${ef.ajustada ? ` surtida el ${surtida} (${ef.motivo})` : ` del ${surtida}`} = ${fecha}.${nota}${calendario ? "" : " Sin sábados, domingos ni festivos."}`;
+  return { fecha, surtida, explicacion };
+}
+
 const esSi = v => /^(s[ií]|si|true|1)$/i.test(String(v ?? "").trim());
 
 /**

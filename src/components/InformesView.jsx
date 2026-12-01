@@ -4,6 +4,7 @@ import {
   esProcesoActivo, mensajeError,
 } from '../lib/graph';
 import IconButton, { IconTextButton } from './IconButton';
+import CumplimientoTutelasTab from './CumplimientoTutelasTab';
 import { esColaboradorVigente } from '../lib/permissions';
 import { fijarResumenEntidadParaPDF } from '../lib/informesPDF';
 import { generarInformeClienteHTML } from '../lib/exportarInformeCliente';
@@ -91,6 +92,7 @@ const SUBTABS_CLIENTES_PAGOS = [
 const SUBTABS_TUTELAS = [
   {key:'informeDiario', label:'Informe diario'},
   {key:'porAbogado', label:'Tutelas por Abogado'},
+  {key:'cumplimiento', label:'Cumplimiento de contestaciones'},
 ];
 const SUBTABS_HORAS_EXTRAS = [
   {key:'registrar', label:'Registrar'},
@@ -808,6 +810,8 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
         </div>
       </div>
       )}
+
+      {subTabTutelas==='cumplimiento' && <CumplimientoTutelasTab tutelas={tutelas} notify={notify} />}
 
       {subTabTutelas==='porAbogado' && (
       <div className="panel" style={{marginTop:20}}>

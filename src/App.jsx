@@ -509,6 +509,12 @@ export default function App(){
         onSaveTema={app.saveTema}
         saving={app.saving}
         canWrite={app.canWrite}
+        tutelas={app.tutelas}
+        procesos={app.procesos}
+        config={app.config}
+        notify={app.notify}
+        onAbrirProceso={id => app.openProceso(id)}
+        onMarcarContestada={app.marcarTutelasContestadas}
       />
       {feedback}
     </div>
