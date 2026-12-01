@@ -5,6 +5,7 @@ import { resumenesDeLote } from '../lib/novedadesRama';
 import { generarExcelEtapas } from '../lib/etapasPorCobrarExcel';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
+import { urlsSamai } from '../lib/samai';
 import { procesosDeCorreo } from '../lib/ramaResumen';
 import { etiquetaEtapa } from '../lib/propuestaServicios';
 import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
@@ -14,6 +15,20 @@ import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMen
 // nunca marca «cumplida» ni factura sola.
 const dma = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
 const CLAVE_SMMLV = 'lexara-smmlv';
+// Accesos rápidos a la pieza del proceso (2026-12-01, pedido del usuario): la carpeta del proceso en SharePoint y, si es de lo contencioso administrativo, el expediente digital en SAMAI.
+function EnlacesProceso({ proceso }){
+  if(!proceso) return null;
+  const lc = proceso.LinkCarpeta;
+  const carpeta = lc ? (typeof lc === 'object' ? (lc.Url || '') : String(lc)) : '';
+  const samai = urlsSamai(numerosDelProceso(proceso).principal, proceso.Despacho);
+  if(!carpeta && !samai) return <div className="rama-res-suave" style={{ marginTop: 4, fontSize: 12 }}>Sin carpeta vinculada</div>;
+  return (
+    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 4, fontSize: 12.5 }}>
+      {carpeta ? <a className="celda-enlace" href={carpeta} target="_blank" rel="noopener noreferrer" title="Abrir la carpeta de este proceso en SharePoint">Carpeta</a> : <span className="rama-res-suave" title="Este proceso no tiene el link a la carpeta: ábralo para vincularla">Sin carpeta</span>}
+      {samai && <a className="celda-enlace" href={samai.expediente} target="_blank" rel="noopener noreferrer" title="Abrir el expediente digital de este proceso en SAMAI (pide la sesión de SAMAI)">Expediente SAMAI</a>}
+    </div>
+  );
+}
 
 export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente }){
   const admin = modo === 'administracion';
@@ -226,7 +241,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
           <div className="table-wrap"><table className="rama-tabla"><thead><tr><th>Proceso</th><th>Contrato</th><th>Etapa</th><th className="rama-num">Salarios</th><th>Orden de compra</th><th></th></tr></thead>
             <tbody>{filas.map(({ x, fecha, dias: d }) => (
               <tr key={x.clave}>
-                <td>{x.proceso ? <button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button> : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
+                <td>{x.proceso ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} /></> : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
                 <td className="rama-nota">{x.fp.Contrato || '(sin número de contrato)'}</td>
                 <td><button type="button" className="celda-enlace" onClick={() => onAbrirFormaPago?.(x.fp.id)} title="Abrir la forma de pago de este contrato"><strong>{etiquetaEtapa(x.etapa)}</strong></button></td>
                 <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : '—'}</td>
@@ -298,7 +313,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                 return (
                   <tr key={x.clave} className={r.estado === 'pasada' ? 'rama-importante' : ''}>
                     <td>{x.proceso
-                      ? <button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button>
+                      ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} /></>
                       : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
                     <td className="rama-nota">{(() => {
                       const link = x.proceso && x.proceso.LinkContrato ? (typeof x.proceso.LinkContrato === 'object' ? (x.proceso.LinkContrato.Url || '') : String(x.proceso.LinkContrato)) : '';
