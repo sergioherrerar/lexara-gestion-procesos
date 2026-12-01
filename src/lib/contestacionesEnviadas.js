@@ -96,5 +96,5 @@ export function vencimientoEfectivo(t, tutelas, estaEnviada){
   const venc = String(t.FechaVencimiento || '').slice(0, 10);
   if(!venc || esAplazamiento(t.TipoRespuesta)) return { fecha: venc, ampliado: 0 };
   const n = (tutelas || []).filter(x => x.id !== t.id && String(Number(x.NoTutela)) === String(Number(t.NoTutela)) && esAplazamiento(x.TipoRespuesta) && estaEnviada(x)).length;
-  return n ? { fecha: sumarDiasHabilesJudiciales(venc, n) || venc, ampliado: n } : { fecha: venc, ampliado: 0 };
+  return n ? { fecha: sumarDiasHabilesJudiciales(venc, n, false) || venc, ampliado: n } : { fecha: venc, ampliado: 0 };
 }

@@ -10,6 +10,7 @@
 // (lunes a viernes, sin festivos; el día de la notificación no cuenta como
 // día 1).
 import { sumarDiasHabilesJudiciales, esDiaHabilJudicial } from './audienciasTerminos';
+import { nombreVacancia } from './calendarioJudicial';
 import { nombresFestivosColombia } from './horasExtras';
 
 // "aaaa-mm-dd" real (valida que exista en el calendario) o "" — acepta
@@ -50,13 +51,14 @@ export const HORA_CIERRE_HABIL = "17:00";
 
 // { fecha, ajustada, motivo } — fecha efectiva de notificación de algo que
 // llegó el `fechaISO` a la `hhmm`.
-export function fechaNotificacionEfectiva(fechaISO_, hhmm){
+// `vacancia`: false para tutelas (no se suspenden); true para términos de procesos ordinarios (la vacancia judicial tampoco cuenta).
+export function fechaNotificacionEfectiva(fechaISO_, hhmm, vacancia = false){
   const fecha = fechaISO(fechaISO_);
   if(!fecha) return { fecha: "", ajustada: false, motivo: "" };
-  const noHabil = motivoDiaNoHabil(fecha);
+  const noHabil = motivoDiaNoHabil(fecha, vacancia);
   const tarde = /^\d{2}:\d{2}$/.test(hhmm || "") && hhmm > HORA_CIERRE_HABIL;
   if(!noHabil && !tarde) return { fecha, ajustada: false, motivo: "" };
-  const efectiva = sumarDiasHabilesJudiciales(fecha, 1);
+  const efectiva = sumarDiasHabilesJudiciales(fecha, 1, vacancia);
   const motivo = noHabil ? `llegó en ${noHabil}` : `llegó a las ${hhmm}, después del cierre hábil (${HORA_CIERRE_HABIL})`;
   return { fecha: efectiva, ajustada: true, motivo };
 }
@@ -65,12 +67,14 @@ const DIAS_SEMANA =["domingo", "lunes", "martes", "miércoles", "jueves", "viern
 
 // Por qué una fecha NO es día hábil ("sábado", "domingo", "festivo: Día de la
 // Raza") o "" si sí lo es.
-export function motivoDiaNoHabil(iso){
-  if(!iso || esDiaHabilJudicial(iso)) return "";
+export function motivoDiaNoHabil(iso, vacancia = false){
+  if(!iso || esDiaHabilJudicial(iso, vacancia)) return "";
   const [y, m, d] = iso.split("-").map(Number);
   const dow = new Date(y, m - 1, d).getDay();
   if(dow === 0 || dow === 6) return DIAS_SEMANA[dow];
-  return `festivo (${nombresFestivosColombia(y).get(iso) || "Colombia"})`;
+  const festivo = nombresFestivosColombia(y).get(iso);
+  if(festivo) return `festivo (${festivo})`;
+  return nombreVacancia(iso) ? `vacancia judicial (${nombreVacancia(iso)})` : 'día no hábil';
 }
 
 // "aaaa-mm-dd HH:MM" (o solo "aaaa-mm-dd") válido o { fecha: "", hora: "" }.
@@ -165,7 +169,7 @@ export function aplicarVencimientoHabil(registro, fechaCorreoISO, instanteCorreo
       if(habil !== calculado) avisos.push(`Vencimiento: ${calculado} cae en día no hábil (${motivoDiaNoHabil(calculado)}); se pasa al primer día hábil siguiente, ${habil}`);
       calculado = habil;
     }else{
-      calculado = sumarDiasHabilesJudiciales(surtida, dias);
+      calculado = sumarDiasHabilesJudiciales(surtida, dias, false);
     }
     if(calculado !== vencimientoActual){
       avisos.push(`Vencimiento: ${dias} día${dias === 1 ? "" : "s"} ${calendario ? "calendario" : "hábil" + (dias === 1 ? "" : "es")} desde la notificación surtida el ${surtida} = ${calculado}${calendario ? "" : " (sin sábados, domingos ni festivos de Colombia)"}${vencimientoActual ? `; LexIA había puesto ${vencimientoActual}` : ""}`);

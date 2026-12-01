@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { mensajeError, opcionesTiposAccionParaAlerta, abogadosDisponibles } from '../lib/graph';
 import { diasHabilesRestantes, colorCuentaRegresiva, etiquetaCuentaRegresiva, sumarDiasHabilesJudiciales } from '../lib/audienciasTerminos';
+import { useCumplidos, getCumplidos, claveVenc } from '../hooks/useVencimientosEstado';
+import { esVacanciaJudicial, nombreVacancia } from '../lib/calendarioJudicial';
 import { construirMensajeWhatsAppAudienciasTerminos } from '../lib/whatsappAudienciasTerminos';
 import { generarAudienciasTerminosExcel } from '../lib/informeAudienciasTerminosExcel';
 import IconButton, { IconTextButton } from './IconButton';
@@ -56,10 +58,11 @@ const NUEVO_TIPO_SENTINEL = '__nuevo_tipo_termino__';
 // vacía; el usuario igual puede cambiarla.
 // `inicial` (2026-11-24, pestaña Rama): datos que trae una actuación de la Rama Judicial (fecha, hora, días hábiles, observación y un texto para sugerir el tipo);
 // `onCreado` avisa cuando el registro ya se guardó (la pestaña Rama cierra con eso su ventana).
-export function FormularioNuevo({ tipo, procesos, tiposAccion, colaboradores, notify, onCrear, procesoFijo, onCreateTipoTermino, fechaInicial, inicial, onCreado }){
+export function FormularioNuevo({ tipo, procesos, tiposAccion, colaboradores, notify, onCrear, procesoFijo, onCreateTipoTermino, fechaInicial, inicial, onCreado, existentes }){
   const vacio = { numeroCorto:'', proceso: procesoFijo ? procesoFijo.id : null, descripcion:'', fecha: inicial?.fecha || fechaInicial || '', hora: inicial?.hora || '', diasHabiles: inicial?.diasHabiles ? String(inicial.diasHabiles) : '', abogado:'', observacion: inicial?.observacion || '' };
   const [form, setForm] = useState(vacio);
   const [guardando, setGuardando] = useState(false);
+  const [dupConfirmado, setDupConfirmado] = useState(false);   // ya se avisó que hay uno igual y la persona insistió en agregarlo
   const [candidatos, setCandidatos] = useState([]);   // procesos con el número corto escrito, cuando hay más de uno hay que elegir cuál
   // "Agregar tipo de término personalizado" (2026-09-22, pedido explícito del
   // usuario: "agregar uno personal que yo coloque... que se llene a la lista
@@ -119,7 +122,16 @@ export function FormularioNuevo({ tipo, procesos, tiposAccion, colaboradores, no
     ? sumarDiasHabilesJudiciales(form.fecha, String(form.diasHabiles).replace(',', '.'))
     : '';
 
+  // Aviso de duplicado (2026-12-01): ya hay una audiencia (misma fecha) o un término (misma fecha de notificación y tipo) en ese proceso
+  const duplicado = useMemo(() => {
+    if(!form.proceso || !form.fecha || !existentes) return null;
+    const mismoProceso = r => String(r.Proceso) === String(form.proceso);
+    return existentes.find(r => mismoProceso(r) && (tipo === 'audiencias'
+      ? soloFechaISO(r.FechaAudiencia) === form.fecha
+      : soloFechaISO(r.FechaNotificacion) === form.fecha && String(r.Descripcion || '') === String(form.descripcion || ''))) || null;
+  }, [existentes, form.proceso, form.fecha, form.descripcion, tipo]);
   async function handleAgregar(){
+    if(duplicado && !dupConfirmado){ setDupConfirmado(true); notify?.('Ya existe ' + (tipo === 'audiencias' ? 'una audiencia en ese proceso en esa fecha' : 'un término del mismo tipo con esa fecha de notificación en ese proceso') + '. Si de verdad es otro, presione de nuevo «Agregar».', 'info'); return; }
     if(!form.proceso){ notify?.("Escribe un Número Corto que exista para asociar el registro a un proceso.", 'error'); return; }
     if(!form.descripcion || form.descripcion === NUEVO_TIPO_SENTINEL){ notify?.("Elige (o termina de crear) el tipo de " + (tipo==='audiencias' ? 'audiencia' : 'término') + ".", 'error'); return; }
     if(!form.fecha){ notify?.("Completa la fecha.", 'error'); return; }
@@ -134,6 +146,7 @@ export function FormularioNuevo({ tipo, procesos, tiposAccion, colaboradores, no
         : { Proceso: form.proceso, Descripcion: form.descripcion, FechaNotificacion: form.fecha, DiasHabiles: form.diasHabiles, VencimientoTermino: vencimientoCalculado, Observacion: form.observacion };
       await onCrear?.(payload);
       setForm(vacio);
+      setDupConfirmado(false);
       onCreado?.();
     }catch(err){ console.error(err); notify?.(mensajeError(err), 'error'); }
     finally{ setGuardando(false); }
@@ -223,8 +236,15 @@ export function FormularioNuevo({ tipo, procesos, tiposAccion, colaboradores, no
         <label>Observación</label>
         <input type="text" value={form.observacion} onChange={e => setForm({...form, observacion: e.target.value})} placeholder="Opcional" />
       </div>
+      {duplicado && <div className="field-warning" style={{flexBasis:'100%'}}>⚠ Ya hay {tipo === 'audiencias' ? 'una audiencia' : 'un término igual'} en este proceso ({tipo === 'audiencias' ? soloFechaISO(duplicado.FechaAudiencia) : soloFechaISO(duplicado.FechaNotificacion)}{duplicado.Descripcion ? ' · ' + duplicado.Descripcion : ''}). {dupConfirmado ? 'Presione «Agregar» otra vez si de verdad es otro.' : 'Revíselo antes de agregar.'}</div>}
+      {tipo === 'terminos' && form.fecha && form.diasHabiles && vencimientoCalculado && (() => {
+        // ¿El término cruza una vacancia judicial? (se avisa para que la abogada lo confirme)
+        const cruza = []; let d = new Date(form.fecha + 'T12:00:00'); const fin = vencimientoCalculado;
+        for(let i = 0; i < 120; i++){ d.setDate(d.getDate() + 1); const s = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); if(s > fin) break; if(esVacanciaJudicial(s) && !cruza.includes(nombreVacancia(s))) cruza.push(nombreVacancia(s)); }
+        return cruza.length ? <div className="field-info" style={{flexBasis:'100%'}}>ℹ Este término cruza la {cruza.join(' y la ').toLowerCase()}: esos días no se cuentan (CGP art. 118). Confirme el vencimiento en el auto.</div> : null;
+      })()}
       <IconTextButton icon="add" variant="primary" onClick={handleAgregar} disabled={guardando}>
-        {guardando ? "Guardando…" : (tipo === 'audiencias' ? "Agregar audiencia" : "Agregar término")}
+        {guardando ? "Guardando…" : (dupConfirmado && duplicado ? "Agregar de todos modos" : (tipo === 'audiencias' ? "Agregar audiencia" : "Agregar término"))}
       </IconTextButton>
     </div>
   );
@@ -233,7 +253,12 @@ export function FormularioNuevo({ tipo, procesos, tiposAccion, colaboradores, no
 // `ocultarProceso` (2026-09-13) — la columna "Proceso" sobra cuando esta
 // tabla se muestra DENTRO del panel de ese mismo proceso (ver
 // AudienciasTerminosDelProceso más abajo).
-export function TablaRegistros({ tipo, registros, procesos, colaboradores, notify, onEditar, onEliminar, ocultarProceso }){
+export function TablaRegistros({ tipo, registros, procesos, colaboradores, notify, onEditar, onEliminar, ocultarProceso, miNombre }){
+  const { cumplidos, marcar } = useCumplidos();
+  async function marcarCumplido(r, estado){
+    try{ await marcar(tipo, r.id, estado, miNombre); notify?.(estado ? 'Marcado como cumplido para todo el equipo.' : 'Reabierto: vuelve a contar como pendiente.', 'success'); }
+    catch(err){ notify?.('Se marcó en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); }
+  }
   const [editandoId, setEditandoId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
 
@@ -246,8 +271,8 @@ export function TablaRegistros({ tipo, registros, procesos, colaboradores, notif
       ? soloFechaISO(r.FechaAudiencia)
       : (soloFechaISO(r.VencimientoTermino) || sumarDiasHabilesJudiciales(soloFechaISO(r.FechaNotificacion), r.DiasHabiles));
     const restantes = fechaObjetivo ? diasHabilesRestantes(fechaObjetivo) : null;
-    return { ...r, proceso, fechaObjetivo, restantes };
-  }).sort((a,b) => ordenPrioridad(a.restantes) - ordenPrioridad(b.restantes));
+    return { ...r, proceso, fechaObjetivo, restantes, cumplido: cumplidos[claveVenc(tipo, r.id)] || null };
+  }).sort((a,b) => (a.cumplido ? 1 : 0) - (b.cumplido ? 1 : 0) || ordenPrioridad(a.restantes) - ordenPrioridad(b.restantes));
 
   function empezarEdicion(r){
     setEditandoId(r.id);
@@ -342,10 +367,13 @@ export function TablaRegistros({ tipo, registros, procesos, colaboradores, notif
                     <td>{r.fechaObjetivo || "—"}</td>
                   </>
                 )}
-                <td><span className={"badge badge-" + colorCuentaRegresiva(r.restantes)}>{etiquetaCuentaRegresiva(r.restantes)}</span></td>
+                <td>{r.cumplido ? <span className="badge badge-verde" title={'Marcado por ' + (r.cumplido.por || '—') + ' el ' + String(r.cumplido.fecha || '').slice(0, 10)}>{r.cumplido.estado === 'archivado' ? 'Archivado' : 'Cumplido'}</span> : <span className={"badge badge-" + colorCuentaRegresiva(r.restantes)}>{etiquetaCuentaRegresiva(r.restantes)}</span>}</td>
                 {tipo === 'audiencias' && <td>{r.Abogado || "—"}</td>}
                 <td style={{maxWidth:260, whiteSpace:'normal'}}>{r.Observacion || "—"}</td>
                 <td style={{display:'flex', gap:6}}>
+                  {onEditar && (r.cumplido
+                    ? <button type="button" className="btn-secondary" onClick={() => marcarCumplido(r, null)} title="Vuelve a contarlo como pendiente">Reabrir</button>
+                    : <button type="button" className="btn-secondary" onClick={() => marcarCumplido(r, 'cumplido')} title="Ya se cumplió: sale de las alertas y de la campana para todo el equipo">Cumplido</button>)}
                   <IconButton icon="edit" variant="edit" label="Editar" onClick={() => empezarEdicion(r)} />
                   <IconButton icon="delete" variant="delete" label="Eliminar" onClick={() => onEliminar?.(r.id)} />
                 </td>
@@ -373,7 +401,9 @@ export function TablaRegistros({ tipo, registros, procesos, colaboradores, notif
 export function proximosAVencer(audiencias, terminos, procesos){
   const audienciasConTipo = (audiencias||[]).map(r => ({ ...r, tipoRegistro:'audiencias' }));
   const terminosConTipo = (terminos||[]).map(r => ({ ...r, tipoRegistro:'terminos' }));
+  const cumplidos = getCumplidos();
   return [...audienciasConTipo, ...terminosConTipo]
+    .filter(r => !cumplidos[claveVenc(r.tipoRegistro, r.id)])
     .map(r => {
       const proceso = (procesos||[]).find(p => String(p.id) === String(r.Proceso)) || null;
       const fechaObjetivo = r.tipoRegistro === 'audiencias'
@@ -391,7 +421,8 @@ export function proximosAVencer(audiencias, terminos, procesos){
 // déjalo viviendo acá / dentro de procesos judiciales y en informes") para
 // reusarlo tal cual en ProcesosView.jsx, sin duplicar la lógica.
 export function ResumenAudienciasTerminos({ audiencias, terminos, procesos, style }){
-  const masUrgentes = useMemo(() => proximosAVencer(audiencias, terminos, procesos), [audiencias, terminos, procesos]);
+  const { version } = useCumplidos();   // se vuelve a calcular cuando se marca algo cumplido o cambia el calendario judicial
+  const masUrgentes = useMemo(() => proximosAVencer(audiencias, terminos, procesos), [audiencias, terminos, procesos, version]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Si no hay nada pendiente por vencer (todo vencido o no hay registros), no
   // se muestra ningún mensaje — pedido explícito del usuario 2026-09-15: "si
   // todo esta vencido no muestre nada" (antes salía un badge gris avisando
@@ -479,6 +510,7 @@ export function AudienciasTerminosDelProceso({ proceso, procesos, tiposAccion, c
       <FormularioNuevo
         tipo={modo} procesos={procesos} tiposAccion={tiposAccion} colaboradores={colaboradores} notify={notify}
         procesoFijo={proceso}
+        existentes={modo === 'audiencias' ? audiencias : terminos}
         onCrear={modo === 'audiencias' ? onCrearAudiencia : onCrearTermino}
         onCreateTipoTermino={onCreateTipoTermino}
       />

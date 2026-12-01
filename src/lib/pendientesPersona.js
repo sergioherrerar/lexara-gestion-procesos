@@ -23,29 +23,33 @@ function hoyISOLocal(){
  * Lista ordenada por fecha de lo que tiene pendiente `nombre`. Con `nombre` vacío (modo demo, sin sesión real) devuelve lo de todos.
  * Cada fila: { clave, tipo, fecha, hora, texto, radicado, cliente, responsable, vencido, color, etiqueta }.
  */
-export function pendientesDePersona({ nombre, audiencias, terminos, pendientes, procesos, tutelas }){
+export function pendientesDePersona({ nombre, audiencias, terminos, pendientes, procesos, tutelas, cumplidos = {} }){
   const hoy = hoyISOLocal();
   const procesoPorId = new Map((procesos || []).map(p => [String(p.id), p]));
   const filtrar = !!clave(nombre);
+  // Lo CUMPLIDO (marcado en Vencimientos) no avisa. Lo que venció en los últimos 7 días y nadie marcó como cumplido sí avisa («Venció: ¿se cumplió?») hasta que se marque.
+  const hace7 = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
   const lista = [];
   function agregar(f){
     const vencido = !!f.fecha && f.fecha < hoy;
     const restantes = !f.fecha ? null : vencido ? -1 : diasHabilesRestantes(f.fecha);
-    lista.push({ ...f, vencido, color: vencido ? (f.revisarEnvio ? 'naranja' : 'rojo') : colorCuentaRegresiva(restantes), etiqueta: f.fecha ? (vencido ? (f.revisarEnvio ? 'Revisar envío' : 'Vencido') : etiquetaCuentaRegresiva(restantes)) : 'Sin fecha' });
+    lista.push({ ...f, vencido, color: vencido ? (f.revisarEnvio || f.sinCumplir ? 'naranja' : 'rojo') : colorCuentaRegresiva(restantes), etiqueta: f.fecha ? (vencido ? (f.sinCumplir ? 'Venció: ¿se cumplió?' : f.revisarEnvio ? 'Revisar envío' : 'Vencido') : etiquetaCuentaRegresiva(restantes)) : 'Sin fecha' });
   }
   (audiencias || []).forEach(a => {
     if(filtrar && !mismaPersona(a.Abogado, nombre)) return;
+    if(cumplidos['a|' + a.id]) return;
     const fecha = soloFechaISO(a.FechaAudiencia);
-    if(fecha && fecha < hoy) return;
+    if(fecha && fecha < hace7) return;
     const p = procesoPorId.get(String(a.Proceso));
-    agregar({ clave: 'a' + a.id, tipo: 'audiencias', fecha, hora: a.HoraAudiencia || '', texto: a.Descripcion || '', radicado: p?.Radicado || '', cliente: p?.Cliente || '', responsable: a.Abogado || '' });
+    agregar({ sinCumplir: !!fecha && fecha < hoy, id: a.id, clave: 'a' + a.id, tipo: 'audiencias', fecha, hora: a.HoraAudiencia || '', texto: a.Descripcion || '', radicado: p?.Radicado || '', cliente: p?.Cliente || '', responsable: a.Abogado || '' });
   });
   (terminos || []).forEach(t => {
     const p = procesoPorId.get(String(t.Proceso));
     if(filtrar && !mismaPersona(p?.Apoderado, nombre)) return;
     const fecha = soloFechaISO(t.VencimientoTermino) || sumarDiasHabilesJudiciales(soloFechaISO(t.FechaNotificacion), t.DiasHabiles) || '';
-    if(fecha && fecha < hoy) return;
-    agregar({ clave: 't' + t.id, tipo: 'terminos', fecha, hora: '', texto: t.Descripcion || '', radicado: p?.Radicado || '', cliente: p?.Cliente || '', responsable: p?.Apoderado || '' });
+    if(cumplidos['t|' + t.id]) return;
+    if(fecha && fecha < hace7) return;
+    agregar({ sinCumplir: !!fecha && fecha < hoy, id: t.id, clave: 't' + t.id, tipo: 'terminos', fecha, hora: '', texto: t.Descripcion || '', radicado: p?.Radicado || '', cliente: p?.Cliente || '', responsable: p?.Apoderado || '' });
   });
   (pendientes || []).forEach(pe => {
     if(pe.Estado === 'Terminado') return;

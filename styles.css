@@ -2853,3 +2853,25 @@
 .redes-leyenda td:first-child{width:34px;}
 .redes-leyenda td span:not(.redes-punto):not(.redes-punto-ico){color:var(--texto-suave);}
 @media (max-width:900px){ .redes-resumen-cuerpo{grid-template-columns:1fr;} }
+
+/* Vencimientos: lista agrupada, filtros, acciones y tarjetas (2026-12-01) */
+.venc-filtros{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:4px 0 14px;}
+.venc-filtros .rama-chips{margin:0;}
+.venc-buscar{flex:1 1 240px; min-width:200px; max-width:420px;}
+.venc-check{display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;}
+.venc-grupo{margin:16px 0 6px;}
+.venc-grupo-titulo{margin:0 0 6px; font-size:15px; padding-left:10px; border-left:4px solid #9aa3a0; cursor:default;}
+details > .venc-grupo-titulo{cursor:pointer; list-style:revert;}
+.venc-grupo-titulo--rojo{border-left-color:#c0392b; color:#a3281c;}
+.venc-grupo-titulo--naranja{border-left-color:#d98c1f; color:#a8650b;}
+.venc-grupo-titulo--verde{border-left-color:#2e7d5b; color:#1d6b49;}
+.venc-grupo-titulo--gris{border-left-color:#9aa3a0;}
+.venc-acciones{display:flex; flex-wrap:wrap; gap:6px;}
+@media (max-width:700px){
+  .venc-tabla thead{display:none;}
+  .venc-tabla, .venc-tabla tbody, .venc-tabla tr, .venc-tabla td{display:block; width:100%;}
+  .venc-tabla tr{border:1px solid var(--gris-linea,#d9d9d9); border-radius:8px; margin:0 0 10px; padding:6px 10px; background:#fff;}
+  .venc-tabla td{display:flex; justify-content:space-between; gap:12px; padding:4px 0; border:0; text-align:right;}
+  .venc-tabla td::before{content:attr(data-label); font-weight:600; text-align:left; opacity:.7; flex:0 0 32%;}
+  .venc-tabla td:last-child::before{display:none;}
+}

@@ -2,6 +2,18 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (293)
+- **Vencimientos, rediseñado a fondo** (revisión aprobada punto por punto):
+  - **«Cumplido» en audiencias y términos**, con fecha y quién; se guarda en SharePoint (ADMINISTRACION/Vencimientos/cumplidos.json) **sin crear columnas nuevas** en las listas. Lo cumplido **sale de las alertas y de la campana** y queda aparte de lo realmente vencido (los pendientes siguen con «Hecho»). En la campana, lo que venció en los últimos 7 días y nadie marcó avisa «Venció: ¿se cumplió?» con su botón **Cumplido**. Se puede **Reabrir**.
+  - **«Todos» agrupado por urgencia** con una franja de contadores clicable: **Atrasados sin cumplir**, **Hoy**, **Mañana**, **Esta semana**, **Próxima semana**, **Más adelante**, **Sin fecha** y **Cumplidos**. Una audiencia de hoy cuya hora ya pasó se ve como realizada. Lo vencido hace más de 30 días sin marcar queda aparte (con la opción de **archivarlo**, sin borrar nada). Reemplaza al cuadro de «Vencimientos de esta semana».
+  - **Acciones directas en «Todos»:** Cumplido, **Editar** (sin salir de la lista), **+ Pendiente** (ligado al proceso, con el texto ya puesto) y **clic en el radicado para abrir el proceso**.
+  - **Buscador y filtros:** «Mis vencimientos», «Por abogado» y por tipo. El **responsable de los términos sale del proceso** (el apoderado), igual que en la campana.
+  - **Vuelven el Excel (agrupado por número corto) y el WhatsApp** (próximos 5 días hábiles, sin lo ya cumplido).
+  - **Tarjetas** (la vista por defecto en celular) y tabla, a elección; el portal recuerda cuál eligió.
+  - **Aviso de duplicado:** al registrar una audiencia (misma fecha) o un término (misma notificación y tipo) que ya existe en el proceso, avisa y pide confirmar.
+- **Vacancia judicial y Semana Santa como días no hábiles** (nueva pestaña **Vencimientos → Calendario judicial**): en los términos en días **no se cuentan** la vacancia de fin de año (20 de diciembre al 10 de enero), la de Semana Santa (lunes a domingo de Pascua, calculada cada año) ni los **cierres extraordinarios** que se agreguen (paros, «Día de la Rama Judicial», etc.), según el CGP art. 118, el Decreto 546 de 1971 y la Ley 270 de 1996 art. 146. Todo se corrige en un solo lugar (fechas, activar o desactivar, cierres nuevos) y se guarda para el equipo, con **enlaces a las fuentes oficiales** de la Rama Judicial. **No aplica a las tutelas** ni a RDL, que siguen contando como antes. El formulario de términos avisa si el término cruza una vacancia, y la pestaña lista los **términos ya registrados que cambian** con un botón **Corregir** (uno por uno o todos, con confirmación).
+- Sin probar con datos reales: guardar lo cumplido y el calendario en SharePoint y los avisos de la campana. Las fechas de vacancia se aplican según la ley; si el Consejo Superior fija otras para 2026-2027, se cambian en la pestaña.
+
 ## 2026-12-01 (292)
 - **Redes sociales → «Lo más importante del mes»: tabla con el significado de los iconos**, al lado de la lista (debajo en pantallas angostas): ✓ verde = va bien, ! naranja = hay que atender o revisar, i gris = solo informa, con ejemplos de cuándo sale cada uno.
 

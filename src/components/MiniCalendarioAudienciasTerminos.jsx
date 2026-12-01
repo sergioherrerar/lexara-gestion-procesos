@@ -354,6 +354,7 @@ export default function MiniCalendarioAudienciasTerminos({
                     onCrear={tipoNuevo === 'audiencia' ? onCrearAudiencia : onCrearTermino}
                     onCreateTipoTermino={tipoNuevo === 'termino' ? onCreateTipoTermino : undefined}
                     fechaInicial={diaSeleccionado}
+                    existentes={tipoNuevo === 'audiencia' ? audiencias : terminos}
                   />
                 </div>
               )}

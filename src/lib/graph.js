@@ -3562,6 +3562,25 @@ export async function guardarArchivoRedes(config, nombre, objeto){
   if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
 }
 // Estados y avisos de «Correo de despachos» en ADMINISTRACION/Correos (2026-12-01): estados.json (correos atendidos/descartados) y avisos.json (lo que muestra la campana).
+// Vencimientos (2026-12-01): audiencias y términos cumplidos (cumplidos.json) y calendario judicial editable (calendario-judicial.json) en ADMINISTRACION/Vencimientos.
+export const RUTA_VENCIMIENTOS = 'ADMINISTRACION/Vencimientos';
+export async function leerArchivoVenc(config, nombre){
+  try{
+    const driveId = await resolverDriveIdRaiz(config);
+    const token = await getGraphToken();
+    const res = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_VENCIMIENTOS).replace(/%2F/g, '/') + '/' + encodeURIComponent(nombre) + ':/content', { headers: { Authorization: 'Bearer ' + token } });
+    if(res.status === 404) return null;
+    if(!res.ok) throw new Error('Graph ' + res.status + ' al leer «' + nombre + '»');
+    return await res.json();
+  }catch(err){ if(/^Graph 404/.test(err.message || '')) return null; throw err; }
+}
+export async function guardarArchivoVenc(config, nombre, objeto){
+  const driveId = await resolverDriveIdRaiz(config);
+  let padre = (await graphFetch('/drives/' + driveId + '/root?$select=id')).id;
+  for(const seg of RUTA_VENCIMIENTOS.split('/')) padre = (await asegurarCarpetaConInfo(driveId, padre, seg)).id;
+  const res = await subirContenido(driveId, padre, nombre, JSON.stringify(objeto), 'application/json', 'replace');
+  if(!res.ok) throw new Error('Graph ' + res.status + ' al guardar «' + nombre + '»: ' + (await res.text()).substring(0, 160));
+}
 // Vigilancia RDL (2026-12-01): resultado de cada mes, Excel mensual recordado, reclamos, historial y parámetros, en ADMINISTRACION/RDL.
 export const RUTA_RDL = 'ADMINISTRACION/RDL';
 export async function leerArchivoRDL(config, nombre){

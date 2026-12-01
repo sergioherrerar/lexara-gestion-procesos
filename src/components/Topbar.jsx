@@ -7,6 +7,7 @@ import { useAlertasCobros } from '../hooks/useAlertasCobros';
 import { useAlertasCorreos } from '../hooks/useAlertasCorreos';
 import { useAlertasPropuestas } from '../hooks/usePropuestas';
 import { useAlertasRDL } from '../hooks/useAlertasRDL';
+import { useCumplidos, useCalendarioJudicial } from '../hooks/useVencimientosEstado';
 import miniVerdeOscuro from '../assets/Mini verde oscuro.png';
 import { pendientesDePersona } from '../lib/pendientesPersona';
 import { nombreAbogadoCanonico, cuentaDelPortal } from '../lib/graph';
@@ -100,7 +101,17 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
   // Pendientes fijos de cada mes: solo para el perfil de Soporte (y en modo demo, para poder verlos).
   const esSoporte = esDemo || cuentaDelPortal() === CUENTA_SOPORTE;
   const fijos = usePendientesFijos(esSoporte && !esDemo);
-  const filasBase = useMemo(() => pendientesDePersona({ nombre: (verEquipo && puedeVerEquipo) || (esDemo && !nombre) ? '' : (nombre || '~sin-persona-reconocida~'), audiencias, terminos, pendientes, procesos, tutelas }), [nombre, verEquipo, audiencias, terminos, pendientes, procesos, tutelas]);
+  // Lo que ya se marcó «Cumplido» en Vencimientos no avisa; y el calendario judicial (vacancia) cambia los días hábiles que se cuentan
+  const { cumplidos, marcar: marcarCumplido } = useCumplidos();
+  const { version: calVer } = useCalendarioJudicial();
+  const [marcandoCumplido, setMarcandoCumplido] = useState(null);
+  async function marcarFilaCumplida(f){
+    setMarcandoCumplido(f.clave);
+    try{ await marcarCumplido(f.tipo, f.id, 'cumplido', nombre); notify?.('Marcado como cumplido para todo el equipo.', 'success'); }
+    catch(err){ notify?.('Se marcó en esta sesión, pero no se pudo guardar para el equipo: ' + (err?.message || err), 'info'); }
+    finally{ setMarcandoCumplido(null); }
+  }
+  const filasBase = useMemo(() => pendientesDePersona({ nombre: (verEquipo && puedeVerEquipo) || (esDemo && !nombre) ? '' : (nombre || '~sin-persona-reconocida~'), audiencias, terminos, pendientes, procesos, tutelas, cumplidos }), [nombre, verEquipo, audiencias, terminos, pendientes, procesos, tutelas, cumplidos, calVer]);
   // Avisos de redes sociales: los ven Soporte y el Administrador/Jefe (a ellos les toca aprobar los guiones en Bustral).
   const verRedes = esSoporte || !!puedeVerEquipo;
   const redes = useAlertasRedes({ activo: verRedes, config, liveMode: !esDemo, nombre });
@@ -262,6 +273,7 @@ function CampanaPendientes({ nombre, esDemo, puedeVerEquipo, audiencias, termino
                   {fechaCorta(f.fecha)}{f.hora ? ' · ' + f.hora : ''}{f.radicado ? ' · ' + f.radicado : ''}{f.cliente ? ' · ' + f.cliente : ''}{verEquipo && f.responsable ? ' · ' + f.responsable : ''}
                 </div>
                 {f.tipo === 'pendientes' && f.id && canWrite && onEditarPendiente && <button type="button" className="campana-hecho" onClick={() => marcarHecho(f)} disabled={!!marcando}>{marcando === f.clave ? 'Guardando…' : 'Hecho'}</button>}
+                {f.sinCumplir && (f.tipo === 'audiencias' || f.tipo === 'terminos') && canWrite !== false && <button type="button" className="campana-hecho" onClick={() => marcarFilaCumplida(f)} disabled={marcandoCumplido === f.clave} title="Ya se cumplió: sale de las alertas para todo el equipo y queda como cumplido en Vencimientos">{marcandoCumplido === f.clave ? 'Guardando…' : 'Cumplido'}</button>}
                 {f.tipo === 'rdl' && <button type="button" className="campana-hecho" onClick={() => atenderRDL(f)} disabled={atendiendoRDL === f.clave} title={f.agregado ? 'Lo apaga 7 días para todo el equipo' : 'Deja constancia de que ya se le reclamó a RDL; no vuelve a avisar'}>{atendiendoRDL === f.clave ? 'Guardando…' : (f.agregado ? 'Atendido' : 'Reclamado')}</button>}
                 {f.tipo === 'propuestas' && <button type="button" className="campana-hecho" onClick={() => atenderPropuesta(f)} disabled={atendiendoPropuesta === f.clave} title="Lo apaga para todo el equipo durante 7 días; si el aviso sigue igual después, vuelve a salir">{atendiendoPropuesta === f.clave ? 'Guardando…' : 'Atendido'}</button>}
                 {f.tipo === 'correos' && f.enlace && <a className="campana-hecho" href={f.enlace} target="_blank" rel="noopener noreferrer" title="Abre el correo en Outlook">Abrir correo</a>}

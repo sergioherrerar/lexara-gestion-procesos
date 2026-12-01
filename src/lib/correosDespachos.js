@@ -60,7 +60,7 @@ export function clasificarMensajes(mensajes, procesos, cuerpos = {}, adjuntosDe 
 export function terminoDeCorreo(f){
   const dias = (f && f.cls && f.cls.terminoDias) || 0;
   const recibido = fechaLocalISO(f.fecha), hhmm = horaLocalHHMM(f.fecha);
-  const ef = fechaNotificacionEfectiva(recibido, hhmm);
+  const ef = fechaNotificacionEfectiva(recibido, hhmm, true);   // término de un proceso ordinario: la vacancia judicial no cuenta
   const base = ef.fecha || recibido;
   let diasHabiles = dias, nota = '';
   if(f.cls && f.cls.terminoTipo === 'calendario' && base){

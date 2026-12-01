@@ -101,7 +101,7 @@ export function retrasoHabiles(desde, hasta){
   const d = iso(desde), h = iso(hasta);
   if(!d || !h || h <= d) return 0;
   let n = 0; let f = d;
-  for(let i = 0; i < 400 && f < h; i++){ const s = sumarDiasHabilesJudiciales(f, 1); if(!s || s <= f) break; f = s; if(f <= h) n++; else break; }
+  for(let i = 0; i < 400 && f < h; i++){ const s = sumarDiasHabilesJudiciales(f, 1, false); if(!s || s <= f) break; f = s; if(f <= h) n++; else break; }
   return n;
 }
 
@@ -137,7 +137,7 @@ export function compararCobertura({ informes, procesos, actuacionesRama, filasEx
     const fila = { proceso: p, c21: k, importantes: imp.length, reportadas: 0, tardias: 0, noReportadas: 0, enPlazo: 0, rdlEnElMes: r ? [...r.fechas.keys()].filter(dentro).length : 0, drive: r ? r.drive : '' };
     imp.forEach(a => {
       const f = iso(a.fecha); const rep = r && r.fechas.get(f);
-      const limite = sumarDiasHabilesJudiciales(f, gracia);
+      const limite = sumarDiasHabilesJudiciales(f, gracia, false);   // el seguimiento de RDL no depende de la vacancia judicial
       const registro = { proceso: p, c21: k, fecha: f, actuacion: a.actuacion, anotacion: a.anotacion || '', drive: r ? r.drive : '' };
       if(rep){
         const retraso = rep.primerRecibido ? retrasoHabiles(f, rep.primerRecibido) : 0;

@@ -10,6 +10,7 @@
 // excluyen) — por eso esta es una función nueva, aunque sí reutiliza
 // festivosColombia() para no duplicar el calendario de festivos.
 import { festivosColombia } from './horasExtras.js';
+import { esVacanciaJudicial } from './calendarioJudicial.js';
 
 function fmtISO(d){
   const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
@@ -29,12 +30,15 @@ function sumarDias(d, dias){
 // Lunes a viernes, sin festivos colombianos — sábados y domingos NUNCA son
 // hábiles para este conteo judicial (confirmado por el usuario 2026-09-12:
 // "sabados no son habiles").
-export function esDiaHabilJudicial(fechaISO){
+// `vacancia` (2026-12-01): con true (lo normal para audiencias y términos) tampoco cuentan los días de vacancia judicial ni los cierres extraordinarios del Calendario judicial (CGP art. 118);
+// las tutelas, RDL y otros conteos que no se suspenden en vacancia lo llaman con false.
+export function esDiaHabilJudicial(fechaISO, vacancia = true){
   const date = parseISO(fechaISO);
   if(!date) return false;
   const dow = date.getDay(); // 0=domingo, 6=sabado
   if(dow === 0 || dow === 6) return false;
-  return !festivosColombia(date.getFullYear()).has(fmtISO(date));
+  if(festivosColombia(date.getFullYear()).has(fmtISO(date))) return false;
+  return !(vacancia && esVacanciaJudicial(fmtISO(date)));
 }
 
 // Suma `dias` días hábiles judiciales a partir de una fecha (la fecha de
@@ -42,14 +46,14 @@ export function esDiaHabilJudicial(fechaISO){
 // plazo procesal). Devuelve la fecha resultante en formato ISO — usada para
 // calcular el "Vencimiento" de un Término a partir de su Fecha de
 // notificación + Días hábiles.
-export function sumarDiasHabilesJudiciales(fechaISO, dias){
+export function sumarDiasHabilesJudiciales(fechaISO, dias, vacancia = true){
   let date = parseISO(fechaISO);
   const total = Math.round(Number(dias));
   if(!date || !total || total < 0) return fechaISO ? String(fechaISO).slice(0,10) : "";
   let restantes = total;
   while(restantes > 0){
     date = sumarDias(date, 1);
-    if(esDiaHabilJudicial(fmtISO(date))) restantes--;
+    if(esDiaHabilJudicial(fmtISO(date), vacancia)) restantes--;
   }
   return fmtISO(date);
 }
@@ -58,7 +62,7 @@ export function sumarDiasHabilesJudiciales(fechaISO, dias){
 // objetivo (sin contar hoy). Positivo = faltan días; 0 = es hoy; negativo =
 // ya venció (la fecha objetivo ya pasó). `hoyISO` es opcional (solo para
 // pruebas) — por defecto usa la fecha real de hoy.
-export function diasHabilesRestantes(fechaObjetivoISO, hoyISO){
+export function diasHabilesRestantes(fechaObjetivoISO, hoyISO, vacancia = true){
   const hoy = parseISO(hoyISO) || parseISO(fmtISO(new Date()));
   const objetivo = parseISO(fechaObjetivoISO);
   if(!hoy || !objetivo) return null;
@@ -69,12 +73,12 @@ export function diasHabilesRestantes(fechaObjetivoISO, hoyISO){
   if(yaVencio){
     while(fmtISO(cursor) !== fmtISO(objetivo)){
       cursor = sumarDias(cursor, -1);
-      if(esDiaHabilJudicial(fmtISO(cursor))) dias--;
+      if(esDiaHabilJudicial(fmtISO(cursor), vacancia)) dias--;
     }
   } else {
     while(fmtISO(cursor) !== fmtISO(objetivo)){
       cursor = sumarDias(cursor, 1);
-      if(esDiaHabilJudicial(fmtISO(cursor))) dias++;
+      if(esDiaHabilJudicial(fmtISO(cursor), vacancia)) dias++;
     }
   }
   return dias;

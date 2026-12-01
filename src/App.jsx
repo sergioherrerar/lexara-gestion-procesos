@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { iniciarVencimientos } from './hooks/useVencimientosEstado';
 import { useLexaraApp } from './hooks/useLexaraApp';
 import { canAccessView } from './lib/permissions';
 import LoginScreen from './components/LoginScreen';
@@ -50,6 +51,8 @@ export default function App(){
   const [pestanaProceso, setPestanaProceso] = useState(null);
   useAvisoVersionNueva(app.notify);   // avisa si se publicó una versión nueva y esta pestaña sigue con la vieja
   useEffect(() => { marcarCargaCorrecta(); }, []);
+  // Vencimientos: carga de SharePoint lo cumplido y el calendario judicial (vacancias) al abrir el portal
+  useEffect(() => { iniciarVencimientos(app.config, app.liveMode); }, [app.liveMode, app.config]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Ocultar el menú lateral (pedido explícito del usuario 2026-09-01) — se
   // recuerda entre sesiones en localStorage, para no tener que volver a
@@ -274,6 +277,8 @@ export default function App(){
             onEliminarPendiente={app.eliminarPendiente}
             onCreateTipoTermino={app.createTipoTermino}
             canWrite={app.canWrite}
+            miNombre={app.colaboradorActual?.Nombre || ''}
+            onAbrirProceso={id => app.openProceso(id)}
           />
         )}
         {app.view === 'administracion' && canAccessView(app.modulosPermitidos, 'administracion') && (
