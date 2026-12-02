@@ -360,9 +360,14 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
 
   // Fila por Entidad de la tabla detallada — enfocada en Procesos judiciales,
   // que es donde vive el semáforo de Estado (ver [[project_procesos_extended_fields]]).
-  const entidades = Array.from(new Set(procesos.map(p => p.Entidad).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
+  // Una sola fila por Entidad aunque en SharePoint esté escrita de varias formas («Particulares» y «PARTICULARES», con mayúsculas, tildes o espacios distintos): se agrupa por el nombre normalizado
+  // y se muestra la variante en mayúsculas (o la más usada). Los Excel y PDF por Entidad usan la misma comparación.
+  const claveEntidad = e => String(e || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+  const variantesEntidad = new Map();
+  procesos.forEach(p => { if(!p.Entidad) return; const k = claveEntidad(p.Entidad); if(!variantesEntidad.has(k)) variantesEntidad.set(k, new Map()); const m = variantesEntidad.get(k); m.set(p.Entidad, (m.get(p.Entidad) || 0) + 1); });
+  const entidades = [...variantesEntidad.values()].map(m => { const v = [...m.entries()]; return (v.find(([n]) => n === n.toUpperCase()) || v.sort((a, b) => b[1] - a[1])[0])[0]; }).sort((a,b)=>a.localeCompare(b));
   const filas = entidades.map(entidad => {
-    const propios = procesos.filter(p => p.Entidad === entidad);
+    const propios = procesos.filter(p => claveEntidad(p.Entidad) === claveEntidad(entidad));
     const activos = propios.filter(esProcesoActivo);
     // Suma "Valor actual demanda" de todos los procesos de la Entidad — usa
     // parseMonto() (igual que el resto de la app) en vez de un regex propio:
@@ -400,7 +405,7 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
     const formato = FORMATOS_POR_ENTIDAD[entidad.toUpperCase()];
     if(!formato?.excel) return;
     setGenerando(entidad);
-    try{ await formato.excel(entidad, procesos.filter(p => p.Entidad === entidad && esProcesoActivo(p)), clientes, colaboradores); }
+    try{ await formato.excel(entidad, procesos.filter(p => claveEntidad(p.Entidad) === claveEntidad(entidad) && esProcesoActivo(p)), clientes, colaboradores); }
     catch(err){ console.error(err); notify?.("No se pudo generar el Excel de " + entidad + ": " + mensajeError(err), 'error'); }
     finally { setGenerando(null); }
   }
@@ -413,9 +418,9 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
     if(!formato?.pdf) return;
     setGenerandoPDF(entidad);
     try{
-      const vigentes = procesos.filter(p => p.Entidad === entidad && esProcesoActivo(p));
+      const vigentes = procesos.filter(p => claveEntidad(p.Entidad) === claveEntidad(entidad) && esProcesoActivo(p));
       const filaEntidad = filas.find(f => f.entidad === entidad);
-      fijarResumenEntidadParaPDF(filaEntidad ? { activos: filaEntidad.activos, total: filaEntidad.total, valorTexto: fmtMonto(filaEntidad.valorEnDisputa), semaforo: filaEntidad.semaforo } : null);
+      fijarResumenEntidadParaPDF(filaEntidad ? { activos: filaEntidad.activos, total: filaEntidad.total, valorTexto: fmtMonto(filaEntidad.valorEnDisputa) } : null);
       await formato.pdf(entidad, vigentes);
     } catch(err){ console.error(err); notify?.("No se pudo generar el PDF de " + entidad + ": " + mensajeError(err), 'error'); }
     finally {
@@ -431,7 +436,7 @@ export default function InformesView({ onAnotarHistorico, seguidoresRedes, onCre
     const formato = FORMATOS_POR_ENTIDAD[entidad.toUpperCase()];
     if(!formato?.desistimientos) return;
     setGenerandoDesistimientos(entidad);
-    try{ await formato.desistimientos(desistimientos, procesos.filter(p => p.Entidad === entidad && esProcesoActivo(p))); }
+    try{ await formato.desistimientos(desistimientos, procesos.filter(p => claveEntidad(p.Entidad) === claveEntidad(entidad) && esProcesoActivo(p))); }
     catch(err){ console.error(err); notify?.("No se pudo generar los Desistimientos de " + entidad + ": " + mensajeError(err), 'error'); }
     finally { setGenerandoDesistimientos(null); }
   }

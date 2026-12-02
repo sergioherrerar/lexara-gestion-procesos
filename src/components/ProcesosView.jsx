@@ -14,9 +14,11 @@ import { generarFichaProcesoPDF } from '../lib/informeProceso';
 import { generarImpulsoProcesalWord, enviarBorradorImpulsoProcesalGraph, abrirCorreoImpulsoProcesal } from '../lib/formatoImpulsoProcesal';
 import { ResumenAudienciasTerminos } from './AudienciasTerminosTab';
 
+// La Entidad se compara sin mayúsculas, tildes ni espacios de más: «Particulares» y «PARTICULARES» son la misma (2026-12-01).
+const claveEntidad = e => String(e || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
 function matchesFilter(p, currentFilter){
   if(currentFilter==='todos') return true;
-  return (stripHtml(p.Entidad) || "Sin entidad") === currentFilter;
+  return claveEntidad(stripHtml(p.Entidad) || "Sin entidad") === claveEntidad(currentFilter);
 }
 function isTerminado(p){
   return (stripHtml(p.EstadoVT) || "").toLowerCase().includes('termin');
@@ -140,7 +142,10 @@ export default function ProcesosView({ procesos, currentFilter, setFilter, searc
     }catch(err){ console.error(err); notify?.("No se pudo buscar el último Word: " + mensajeError(err), 'error'); }
     finally { setBuscandoWord(null); }
   }
-  const entidades = Array.from(new Set(procesos.map(p => stripHtml(p.Entidad) || "Sin entidad"))).sort((a,b)=>a.localeCompare(b));
+  // Un solo chip por Entidad aunque esté escrita de varias formas: se muestra la variante en mayúsculas (o la más usada).
+  const variantesEntidad = new Map();
+  procesos.forEach(p => { const n = stripHtml(p.Entidad) || "Sin entidad"; const k = claveEntidad(n); if(!variantesEntidad.has(k)) variantesEntidad.set(k, new Map()); const m = variantesEntidad.get(k); m.set(n, (m.get(n) || 0) + 1); });
+  const entidades = [...variantesEntidad.values()].map(m => { const v = [...m.entries()]; return (v.find(([n]) => n === n.toUpperCase()) || v.sort((a, b) => b[1] - a[1])[0])[0]; }).sort((a,b)=>a.localeCompare(b));
   const filterChips = [{key:'todos', label:'Todos'}, ...entidades.map(e => ({key:e, label:e}))];
   const totalTerminados = procesos.filter(isTerminado).length;
 
