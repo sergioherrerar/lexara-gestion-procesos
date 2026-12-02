@@ -87,14 +87,44 @@ export function enviadasPorTutela(tutelas, contestaciones){
   return mapa;
 }
 
+// Aplazamiento superado (2026-12-01, tutela 28514): el aplazamiento se pide PRIMERO (casi siempre un día hábil más) y después se envía la contestación. Cuando de un número ya se envió la CONTESTACIÓN de la
+// tutela, la fila de tipo «Aplazamiento» de ese mismo número ya no puede quedar como pendiente ni como «sin envío reconocido» (el plazo ya pasó y la tutela se contestó), aunque el correo del aplazamiento no se haya reconocido. Se reconoce por otra fila del mismo número y de la misma entidad (tipo Tutela) ya contestada, o por un
+// correo de contestación de ese número en Enviados.
+const entidadDeFila = x => entidadDeTexto(x.Cliente) || entidadDeTexto(x.Entidad);
+const esFilaTutela = x => /^\s*tutela\s*$/i.test(String(x.TipoRespuesta || ''));
+const mismoNumero = (a, b) => String(Number(a.NoTutela)) === String(Number(b.NoTutela));
+const mismaEntidadFilas = (a, b) => { const ea = entidadDeFila(a), eb = entidadDeFila(b); return !ea || !eb || ea === eb; };
+/** Solo con lo guardado: la fila Tutela del mismo número y entidad marcada Contestada = SI, o null. (Sirve a la campana, que no lee el correo.) */
+export function aplazamientoSuperadoPorFila(t, tutelas){
+  if(!esAplazamiento(t.TipoRespuesta)) return null;
+  return (tutelas || []).find(x => x.id !== t.id && mismoNumero(t, x) && esFilaTutela(x) && mismaEntidadFilas(t, x) && String(x.Contestada || '').trim().toUpperCase() === 'SI') || null;
+}
+/** Map id de la fila de aplazamiento → { fecha, origen: 'fila' | 'correo' } de las que ya quedaron superadas. `estaContestada(fila)`: guardada o reconocida en Enviados. */
+export function aplazamientosSuperados(tutelas, contestaciones, estaContestada){
+  const mapa = new Map();
+  (tutelas || []).forEach(t => {
+    if(!esAplazamiento(t.TipoRespuesta)) return;
+    const hermana = (tutelas || []).find(x => x.id !== t.id && mismoNumero(t, x) && esFilaTutela(x) && mismaEntidadFilas(t, x) && estaContestada(x));
+    if(hermana){ mapa.set(t.id, { fecha: hermana.FechaContestacion || '', origen: 'fila' }); return; }
+    const n = String(Number(t.NoTutela));
+    const c = (contestaciones || []).filter(k => k.numero === n && k.tipo === 'Contestación' && mismaEntidad(t, k.entidad)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
+    if(c) mapa.set(t.id, { fecha: c.fecha, origen: 'correo' });
+  });
+  return mapa;
+}
+
 /**
  * Regla del aplazamiento (2026-11-03, tutela 28374): cuando de un mismo número de tutela ya se ENVIÓ la fila de tipo «Aplazamiento», las demás filas de ese número ganan un día hábil
  * judicial más de plazo por cada aplazamiento enviado. Devuelve el vencimiento efectivo ('AAAA-MM-DD') de la fila `t` y cuántos días se le sumaron.
  * `estaEnviada(fila)` dice si esa fila ya se contestó (guardada o reconocida en Enviados).
  */
-export function vencimientoEfectivo(t, tutelas, estaEnviada){
+// `aplazamientosCorreo` (opcional, 2026-12-01): los correos de aplazamiento reconocidos en Enviados de Tutelas@ ([{ numero, entidad, tipo: 'Aplazamiento' }]). Casi toda tutela se contesta DESPUÉS de pedir el aplazamiento
+// (un día hábil más) y a veces esa fila no está registrada en el portal: si el correo del aplazamiento salió, el plazo también gana su día hábil (por número y entidad; no se cuenta dos veces lo que ya cuenta una fila).
+export function vencimientoEfectivo(t, tutelas, estaEnviada, aplazamientosCorreo){
   const venc = String(t.FechaVencimiento || '').slice(0, 10);
   if(!venc || esAplazamiento(t.TipoRespuesta)) return { fecha: venc, ampliado: 0 };
-  const n = (tutelas || []).filter(x => x.id !== t.id && String(Number(x.NoTutela)) === String(Number(t.NoTutela)) && esAplazamiento(x.TipoRespuesta) && estaEnviada(x)).length;
+  const nFilas = (tutelas || []).filter(x => x.id !== t.id && String(Number(x.NoTutela)) === String(Number(t.NoTutela)) && esAplazamiento(x.TipoRespuesta) && estaEnviada(x)).length;
+  const nCorreos = (aplazamientosCorreo || []).filter(c => c.tipo === 'Aplazamiento' && String(Number(c.numero)) === String(Number(t.NoTutela)) && mismaEntidad(t, c.entidad)).length;
+  const n = Math.max(nFilas, nCorreos);
   return n ? { fecha: sumarDiasHabilesJudiciales(venc, n, false) || venc, ampliado: n } : { fecha: venc, ampliado: 0 };
 }

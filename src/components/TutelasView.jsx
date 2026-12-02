@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { ICON_SVG, TUTELAS_REMITENTES_PERMITIDOS } from '../config';
 import { fmtDate, listarEnviadosConAdjuntos, mensajeError } from '../lib/graph';
-import { contestacionesDeEnviados, enviadasPorTutela, vencimientoEfectivo } from '../lib/contestacionesEnviadas';
+import { contestacionesDeEnviados, enviadasPorTutela, vencimientoEfectivo, aplazamientosSuperados } from '../lib/contestacionesEnviadas';
 import { cargarModulo } from '../lib/cargaModulo';
 import { chipVencimiento, coincideFiltroVencimiento, textoBuscableTutela, DIAS_SEGUIMIENTO_TUTELAS } from '../lib/tutelasSeguimiento';
 import { generarExcelListaTutelas } from '../lib/tutelasExcel';
@@ -70,6 +70,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   const DIAS_SEGUIMIENTO = DIAS_SEGUIMIENTO_TUTELAS;
   const DIAS_LECTURA = 30;   // cuánto atrás se leen los Enviados de Tutelas@ (más que el seguimiento: la contestación sale antes del vencimiento)
   const [envios, setEnvios] = useState(null);          // Map id → { fecha, tipo } del último escaneo
+  const [contestaciones, setContestaciones] = useState([]);   // correos de contestación reconocidos en Enviados (para saber qué aplazamientos ya no hacen falta)
   const [revisando, setRevisando] = useState(false);
   const [errorRevision, setErrorRevision] = useState('');   // por qué falló la última revisión (la automática no muestra avisos)
   const [filtroEnvio, setFiltroEnvio] = useState('todas'); // 'todas' | 'porContestar' | 'enviadas'
@@ -78,16 +79,21 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   const fechaAtras = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
   const desdeISO = fechaAtras(DIAS_SEGUIMIENTO);
   const lecturaISO = fechaAtras(DIAS_LECTURA);
+  // Filas de «Aplazamiento» que ya no hacen falta porque la tutela de ese número ya se contestó (otra fila contestada, o un correo de contestación en Enviados).
+  const superados = useMemo(() => aplazamientosSuperados(tutelas, contestaciones, x => String(x.Contestada||"").trim().toUpperCase() === 'SI' || !!envios?.get(x.id)), [tutelas, contestaciones, envios]);
+  const aplazCorreo = useMemo(() => contestaciones.filter(c => c.tipo === 'Aplazamiento'), [contestaciones]);
   function estadoDe(t){
     const venc = String(t.FechaVencimiento||"").slice(0,10);
     const guardada = String(t.Contestada||"").trim().toUpperCase() === 'SI';
     const escaneada = envios?.get(t.id);
     if(guardada || escaneada) return { estado:'enviada', fecha: guardada ? (t.FechaContestacion || escaneada?.fecha || '') : escaneada.fecha };
+    const sup = superados.get(t.id);
+    if(sup) return { estado:'superada', fecha: sup.fecha, origen: sup.origen };   // la tutela ya se contestó: la fila de aplazamiento ya no queda pendiente
     if(!envios) return null;                          // todavía no se ha revisado Tutelas@: no se afirma nada
     if(!venc || venc < desdeISO) return null;       // fuera del seguimiento
     // Si de este número ya se envió el aplazamiento, el plazo gana un día hábil (ver vencimientoEfectivo).
-    const ef = vencimientoEfectivo(t, tutelas, x => String(x.Contestada||"").trim().toUpperCase() === 'SI' || !!envios.get(x.id));
-    return { estado: ef.fecha < hoyISO() ? 'vencida' : 'porContestar', ampliado: ef.ampliado, vence: ef.fecha };
+    const ef = vencimientoEfectivo(t, tutelas, x => String(x.Contestada||"").trim().toUpperCase() === 'SI' || !!envios.get(x.id), aplazCorreo);
+    return { estado: ef.fecha < hoyISO() ? 'vencida' : 'porContestar', ampliado: ef.ampliado, vence: ef.fecha, aplazable: !/aplaz/i.test(String(t.TipoRespuesta || '')) };
   }
   function fechaHoraCorta(iso){
     // Fecha sola (aaaa-mm-dd, p. ej. marcada a mano desde la ficha): sin hora y sin correr el día por el huso horario.
@@ -101,7 +107,9 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
     setRevisando(true); setErrorRevision('');
     try{
       const mensajes = await listarEnviadosConAdjuntos(config.TUTELAS_BUZON_CORREO, lecturaISO, silencioso);
-      const mapa = enviadasPorTutela(tutelas, contestacionesDeEnviados(mensajes));
+      const reconocidas = contestacionesDeEnviados(mensajes);
+      setContestaciones(reconocidas);
+      const mapa = enviadasPorTutela(tutelas, reconocidas);
       setEnvios(mapa);
       const nuevas = [...mapa.entries()].filter(([id]) => { const t = tutelas.find(x => x.id === id); return t && String(t.Contestada||"").trim().toUpperCase() !== 'SI'; }).map(([id, e]) => ({ id, fecha: e.fecha }));
       let guardadas = 0;
@@ -120,7 +128,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
     revisarEnviadas(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveMode, tutelas.length]);
-  const textoEstado = t => { const e = estadoDe(t); return !e ? '' : e.estado === 'enviada' ? 'Enviada' : e.estado === 'vencida' ? 'Sin envío reconocido' : 'Por contestar'; };
+  const textoEstado = t => { const e = estadoDe(t); return !e ? '' : e.estado === 'enviada' ? 'Enviada' : e.estado === 'superada' ? 'Tutela ya contestada' : e.estado === 'vencida' ? 'Sin envío reconocido' : 'Por contestar'; };
   const columnas = useMemo(() => [...COLUMNS.slice(0, 9), { key:'contestacion', label:'Contestación', value: textoEstado }, ...COLUMNS.slice(9)],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [envios, tutelas]);
@@ -134,8 +142,10 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   // (ver nota más abajo), comparar como texto ordenaría mal en cuanto
   // cambiara de cantidad de dígitos (ej. "9" quedaría después de "10").
   // Búsqueda (2026-12-01): además de número, cliente y entidad, busca por paciente (Usuario), cédula, juzgado, proceso, abogado, tema, tipo y ciudad.
-  const esEnviada = t => estadoDe(t)?.estado === 'enviada';
-  const rows = tutelas.filter(t => (!query || textoBuscableTutela(t).includes(query)) && rowMatches(t, columnas) && coincideFiltroVencimiento(filtroVenc, t.FechaVencimiento, { enviada: esEnviada(t) }) && (filtroEnvio === 'todas' || (filtroEnvio === 'enviadas' ? estadoDe(t)?.estado === 'enviada' : ['porContestar','vencida'].includes(estadoDe(t)?.estado))))
+  // Fecha en que realmente vence: con el aplazamiento enviado gana un día hábil. Las ya contestadas conservan su fecha.
+  const venceEf = t => { const e = estadoDe(t); return (e && e.vence) ? e.vence : String(t.FechaVencimiento || '').slice(0, 10); };
+  const esEnviada = t => { const s = estadoDe(t)?.estado; return s === 'enviada' || s === 'superada'; };   // contestada, o fila de aplazamiento de una tutela que ya se contestó
+  const rows = tutelas.filter(t => (!query || textoBuscableTutela(t).includes(query)) && rowMatches(t, columnas) && coincideFiltroVencimiento(filtroVenc, venceEf(t), { enviada: esEnviada(t) }) && (filtroEnvio === 'todas' || (filtroEnvio === 'enviadas' ? estadoDe(t)?.estado === 'enviada' : ['porContestar','vencida'].includes(estadoDe(t)?.estado))))
     .sort((a,b) => (Number(b.NoTutela)||0) - (Number(a.NoTutela)||0));
   const sortedRows = sortRows(rows, columnas);
   // Diferencia por tipo (pedido explícito del usuario 2026-08-31, ajustado
@@ -148,7 +158,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   const conteoTutela = tutelasHoy.filter(t => (t.TipoRespuesta||"").trim().toUpperCase() === 'TUTELA').length;
   const conteoImpugnacion = tutelasHoy.filter(t => (t.TipoRespuesta||"").trim().toUpperCase() === 'IMPUGNACION').length;
   const conteoOtras = tutelasHoy.length - conteoTutela - conteoImpugnacion;
-  const enviadasHoy = tutelasHoy.filter(t => estadoDe(t)?.estado === 'enviada').length;
+  const enviadasHoy = tutelasHoy.filter(t => esEnviada(t)).length;
   const hayEstado = !!envios || tutelas.some(t => t.Contestada);
   // Excel de lo que se está viendo (búsqueda, filtros de columna y chips ya aplicados), con el plazo y el estado de contestación.
   async function descargarExcelLista(){
@@ -156,7 +166,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
     try{
       const filas = sortedRows.map(t => {
         const e = estadoDe(t);
-        const chip = chipVencimiento(t.FechaVencimiento, { enviada: !!e && e.estado === 'enviada', conocido: !!envios || String(t.Contestada||'').trim().toUpperCase() === 'SI' });
+        const chip = chipVencimiento(venceEf(t), { enviada: esEnviada(t), conocido: !!envios || String(t.Contestada||'').trim().toUpperCase() === 'SI' });
         return { NoTutela: t.NoTutela, Entidad: t.Entidad, Cliente: t.Cliente, TipoRespuesta: t.TipoRespuesta, FechaNotificacion: t.FechaNotificacion, FechaVencimiento: t.FechaVencimiento, Dias: chip ? chip.texto : '', Abogado: t.AbogadoRespuesta, Tema: t.Tema, Contestacion: textoEstado(t), FechaContestacion: e && e.estado === 'enviada' ? e.fecha : '' };
       });
       const partes = [];
@@ -273,11 +283,11 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
                 <td>{t.Entidad || "—"}</td>
                 <td>{t.Cliente || "—"}</td>
                 <td>{t.TipoRespuesta || "—"}</td>
-                <td>{fmtDate(t.FechaVencimiento)}{(() => { const c = chipVencimiento(t.FechaVencimiento, { enviada: esEnviada(t), conocido: !!envios || String(t.Contestada||'').trim().toUpperCase() === 'SI' }); return c ? <><br /><span className={"badge badge-" + c.tono} title={c.dias < 0 ? 'Ya pasó la fecha de vencimiento y no hay contestación reconocida' : 'Días de calendario hasta el vencimiento'}>{c.texto}</span></> : null; })()}</td>
+                <td>{fmtDate(t.FechaVencimiento)}{(() => { const c = chipVencimiento(venceEf(t), { enviada: esEnviada(t), conocido: !!envios || String(t.Contestada||'').trim().toUpperCase() === 'SI' }); return c ? <><br /><span className={"badge badge-" + c.tono} title={c.dias < 0 ? 'Ya pasó la fecha de vencimiento y no hay contestación reconocida' : 'Días de calendario hasta el vencimiento'}>{c.texto}</span></> : null; })()}</td>
                 <td>{fmtDate(t.FechaNotificacion)}</td>
                 <td>{t.Tema || "—"}</td>
                 <td>{t.AbogadoRespuesta || "—"}</td>
-                <td>{(() => { const e = estadoDe(t); if(!e) return "—"; return e.estado === 'enviada' ? <span className="badge badge-verde" title="Contestación enviada desde Tutelas@">Enviada{e.fecha ? ' ' + fechaHoraCorta(e.fecha) : ''}</span> : e.estado === 'vencida' ? <span className="badge badge-naranja" title={'Era para el ' + fmtDate(e.vence) + (e.ampliado ? ' (plazo ampliado por el aplazamiento enviado)' : '') + ' y no encontré el correo de contestación en Tutelas@. Verifica antes de darla por vencida: puede haber salido con otro número o desde otro buzón.'}>Sin envío reconocido</span> : <span className="badge badge-naranja" title={e.ampliado ? 'Plazo ampliado un día hábil por el aplazamiento ya enviado: vence ' + fmtDate(e.vence) : undefined}>Por contestar{e.ampliado ? ' · +' + e.ampliado + ' día hábil' : ''}</span>; })()}</td>
+                <td>{(() => { const e = estadoDe(t); if(!e) return "—"; if(e.estado === 'superada') return <span className="badge badge-verde" title={'Ya se contestó la tutela ' + t.NoTutela + (e.fecha ? ' (' + fechaHoraCorta(e.fecha) + ')' : '') + (e.origen === 'correo' ? ' — hay un correo de contestación en Enviados de Tutelas@' : ' — la fila de la tutela ya está contestada') + '. Esta fila es del aplazamiento (que normalmente se pide primero, por un día hábil más): ya no queda pendiente porque la tutela se contestó. Si el correo del aplazamiento también está en Enviados y no lo reconoció, avíseme.'}>Tutela ya contestada</span>; return e.estado === 'enviada' ? <span className="badge badge-verde" title="Contestación enviada desde Tutelas@">Enviada{e.fecha ? ' ' + fechaHoraCorta(e.fecha) : ''}</span> : e.estado === 'vencida' ? <span className="badge badge-naranja" title={'Era para el ' + fmtDate(e.vence) + (e.ampliado ? ' (plazo ampliado por el aplazamiento enviado)' : '') + ' y no encontré el correo de contestación en Tutelas@. Verifica antes de darla por vencida: puede haber salido con otro número o desde otro buzón.'}>Sin envío reconocido</span> : <><span className="badge badge-naranja" title={e.ampliado ? 'Plazo ampliado ' + e.ampliado + (e.ampliado === 1 ? ' día hábil' : ' días hábiles') + ' por el aplazamiento ya enviado: vence ' + fmtDate(e.vence) : undefined}>Por contestar{e.ampliado ? ' · aplazamiento enviado' : ''}</span>{e.ampliado ? <div className="rama-res-suave" style={{fontSize:11.5, marginTop:2}}>Vence {fmtDate(e.vence)} (+{e.ampliado} día hábil)</div> : (e.aplazable && <div className="rama-res-suave" style={{fontSize:11.5, marginTop:2}} title="No encontré en Enviados de Tutelas@ el correo de aplazamiento de este número. Casi siempre se pide primero (un día hábil más); si ya salió y no se reconoce, avíseme.">Sin aplazamiento reconocido</div>)}</>; })()}</td>
                 <td style={{whiteSpace:'nowrap'}}>
                   <div className="row-actions">
                     <IconButton icon="edit" variant="edit" label={canWrite ? "Editar tutela" : "Ver tutela"} onClick={() => onOpenTutela(t.id)} />

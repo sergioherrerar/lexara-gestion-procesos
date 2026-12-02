@@ -7,7 +7,7 @@
 // siguen «Vigente», aunque su fecha ya haya pasado (esos sí son tareas sin hacer).
 import { sumarDiasHabilesJudiciales, diasHabilesRestantes, colorCuentaRegresiva, etiquetaCuentaRegresiva } from './audienciasTerminos.js';
 import { nombreAbogadoCanonico } from './graph.js';
-import { vencimientoEfectivo } from './contestacionesEnviadas.js';
+import { vencimientoEfectivo, aplazamientoSuperadoPorFila } from './contestacionesEnviadas.js';
 
 const soloFechaISO = v => String(v || '').slice(0, 10);
 const clave = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -60,6 +60,7 @@ export function pendientesDePersona({ nombre, audiencias, terminos, pendientes, 
   const limite = (() => { const d = new Date(); d.setDate(d.getDate() - 3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
   (tutelas || []).forEach(tu => {
     if(String(tu.Contestada || '').trim().toUpperCase() === 'SI') return;
+    if(aplazamientoSuperadoPorFila(tu, tutelas)) return;   // el aplazamiento ya no hace falta: la tutela de ese número ya se contestó
     if(filtrar && !mismaPersona(tu.AbogadoRespuesta, nombre)) return;
     // Con el aplazamiento de ese número ya enviado (Contestada = SI) el plazo gana un día hábil.
     const fecha = vencimientoEfectivo(tu, tutelas, x => String(x.Contestada || '').trim().toUpperCase() === 'SI').fecha;
