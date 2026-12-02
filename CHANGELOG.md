@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (308)
+- **Próximos cumpleaños: ya no dice cuántos años cumple cada persona.** En la banda de Colaboradores MD queda solo el día y el mes («3 de diciembre») y los días que faltan. Los correos de felicitación no llevaban la edad.
+
 ## 2026-12-01 (307)
 - **Informes en PDF: bajo el nombre de la entidad ahora dice «Bogotá D.C.»** (antes decía literalmente «Ciudad»). Aplica a la carta de todos los informes por Entidad y a la de Tutelas del portal de clientes, que usan la misma carta.
 

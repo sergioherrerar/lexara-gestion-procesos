@@ -31,7 +31,7 @@ export default function CumpleanosBanda({ colaboradores, canWrite, listas, confi
             <span className="cumple-icono" aria-hidden="true">{p.dias === 0 ? '🎂' : '🎈'}</span>
             <span className="cumple-texto">
               <strong title={c.Nombre}>{c.Nombre || '—'}</strong>
-              <small>{p.texto} · cumple {p.edad}</small>
+              <small>{p.texto}</small>
             </span>
             <span className="cumple-dias">{etiquetaDiasCumple(p.dias)}</span>
             <button type="button" className="cumple-felicitar" onClick={() => setFelicitando(c)} aria-label={'Vista previa de la felicitación de ' + (c.Nombre || '')} title="Ver cómo queda el correo de felicitación y programar su envío">👁 Vista previa</button>
