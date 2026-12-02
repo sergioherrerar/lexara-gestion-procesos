@@ -355,7 +355,7 @@ export async function generarCartaInformePDF(opts){
   doc.text(`Bogotá D.C., ${fecha}`, MARGEN, y); y += 9;
   doc.text('Señores:', MARGEN, y); y += 5;
   doc.setFont('helvetica','bold'); doc.text(nombreEntidad, MARGEN, y); y += 5;
-  doc.setFont('helvetica','normal'); doc.text('Ciudad', MARGEN, y); y += 9;
+  doc.setFont('helvetica','normal'); doc.text('Bogotá D.C.', MARGEN, y); y += 9;   // todos los informes se hacen en Bogotá (antes decía literalmente «Ciudad»)
   doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...VERDE_OSCURO);
   doc.text('Asunto: ' + asunto, MARGEN, y); y += 8;
 

@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (307)
+- **Informes en PDF: bajo el nombre de la entidad ahora dice «Bogotá D.C.»** (antes decía literalmente «Ciudad»). Aplica a la carta de todos los informes por Entidad y a la de Tutelas del portal de clientes, que usan la misma carta.
+
 ## 2026-12-01 (306)
 - **Entidades repetidas por cómo están escritas («Particulares» y «PARTICULARES»): ahora son una sola.** En Informes → Procesos Judiciales → **Detalle por Entidad** se agrupan sin importar mayúsculas, tildes ni espacios de más, y los procesos, el valor en disputa y el semáforo se suman en una sola fila (se muestra la variante en mayúsculas, o la más usada). Los Excel, PDF y Desistimientos por Entidad usan la misma agrupación. Lo mismo en los **chips de Entidad de Procesos judiciales**: un solo chip por entidad. No se cambia lo guardado en SharePoint: si quiere dejarlo igual en la lista, hay que corregir el valor de la Entidad en esos procesos. Probado con datos simulados y las pantallas en el demo; sin ver sus datos reales.
 
