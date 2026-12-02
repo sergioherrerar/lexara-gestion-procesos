@@ -4,6 +4,8 @@ import { esDiaHabilJudicial } from './audienciasTerminos';
 import { motivoDiaNoHabil, fechaLocalISO } from './vencimientoTutela';
 import { vencimientoEfectivo } from './contestacionesEnviadas';
 
+// Una tutela que venció hace más de 15 días sin contestar es imposible (se contesta o se pierde la oportunidad mucho antes): lo más viejo sin registro de contestación se asume contestado y no se marca como pendiente (2026-12-01, pedido del usuario).
+export const DIAS_SEGUIMIENTO_TUTELAS = 15;
 const dia = v => String(v || '').slice(0, 10);
 const pad = n => String(n).padStart(2, '0');
 const aISO = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -24,7 +26,7 @@ export function diasParaVencer(venc, hoy = hoyISO()){
  * `enviada`: ya se contestó (no se marca). `conocido`: ya se revisó Tutelas@ (si no, no se afirma que algo esté vencida: solo se avisa lo que viene).
  * Lo que venció hace más de `limiteDias` días queda fuera del seguimiento y no se marca.
  */
-export function chipVencimiento(venc, { enviada = false, conocido = true, hoy = hoyISO(), limiteDias = 45 } = {}){
+export function chipVencimiento(venc, { enviada = false, conocido = true, hoy = hoyISO(), limiteDias = DIAS_SEGUIMIENTO_TUTELAS } = {}){
   const d = diasParaVencer(venc, hoy);
   if(d == null || enviada) return null;
   if(d < 0){
@@ -43,7 +45,7 @@ export function coincideFiltroVencimiento(filtro, venc, { enviada = false, hoy =
   if(d == null) return false;
   if(filtro === 'hoy') return d === 0;
   if(filtro === 'semana'){ const [y, m, dd] = hoy.split('-').map(Number); const dow = new Date(y, m - 1, dd).getDay(); const hastaDomingo = dow === 0 ? 0 : 7 - dow; return d >= 0 && d <= hastaDomingo; }
-  if(filtro === 'vencidas') return d < 0 && !enviada;
+  if(filtro === 'vencidas') return d < 0 && -d <= DIAS_SEGUIMIENTO_TUTELAS && !enviada;
   return true;
 }
 
@@ -113,7 +115,7 @@ export function correoDiarioEnviadoHoy(mensajes, hoy){
 const esSi = v => String(v ?? '').trim().toUpperCase() === 'SI';
 /**
  * Una fila por tutela cuyo vencimiento cae en el año (y el mes, si se da `mes` 0-11): { t, venc, ef, fc, estado }.
- * estado: 'a-tiempo' (contestada hasta el vencimiento efectivo), 'tarde', 'sin-fecha' (marcada contestada pero sin fecha de contestación), 'vencida' (sin contestar y ya venció), 'pendiente'.
+ * estado: 'a-tiempo' (contestada hasta el vencimiento efectivo), 'tarde', 'sin-fecha' (marcada contestada pero sin fecha de contestación), 'vencida' (sin contestar, venció en los últimos 15 días), 'sin-registro' (venció hace más de 15 días y no quedó registrada: se asume contestada), 'pendiente'.
  * El vencimiento efectivo suma el día de plazo extra cuando ya se envió el aplazamiento del mismo número (ver vencimientoEfectivo).
  */
 export function cumplimientoContestaciones(tutelas, { anio, mes = null }, hoy = hoyISO()){
@@ -127,7 +129,7 @@ export function cumplimientoContestaciones(tutelas, { anio, mes = null }, hoy = 
     const fc = fcBruta.length > 10 ? (fechaLocalISO(fcBruta) || dia(fcBruta)) : dia(fcBruta);
     let estado;
     if(esSi(t.Contestada)) estado = !fc ? 'sin-fecha' : (fc <= ef ? 'a-tiempo' : 'tarde');
-    else estado = ef < hoy ? 'vencida' : 'pendiente';
+    else estado = ef >= hoy ? 'pendiente' : (diasParaVencer(ef, hoy) < -DIAS_SEGUIMIENTO_TUTELAS ? 'sin-registro' : 'vencida');   // 'sin-registro': venció hace más de 15 días y no quedó registrada la contestación
     filas.push({ t, venc, ef, fc, estado });
   });
   return filas;
@@ -140,7 +142,7 @@ export function agruparCumplimiento(filas, por = 'Cliente'){
     if(!m.has(nombre)) m.set(nombre, { nombre, total: 0, aTiempo: 0, tarde: 0, sinFecha: 0, vencida: 0, pendiente: 0 });
     const g = m.get(nombre);
     g.total++;
-    if(f.estado === 'a-tiempo') g.aTiempo++; else if(f.estado === 'tarde') g.tarde++; else if(f.estado === 'sin-fecha') g.sinFecha++; else if(f.estado === 'vencida') g.vencida++; else g.pendiente++;
+    if(f.estado === 'a-tiempo') g.aTiempo++; else if(f.estado === 'tarde') g.tarde++; else if(f.estado === 'sin-fecha' || f.estado === 'sin-registro') g.sinFecha++; else if(f.estado === 'vencida') g.vencida++; else g.pendiente++;
   });
   const lista = [...m.values()].map(g => { const base = g.aTiempo + g.tarde + g.vencida; return { ...g, pct: base ? g.aTiempo / base : null }; });
   return lista.sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre));

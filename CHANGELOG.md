@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-01 (309)
+- **Tutelas: «Vencidas sin contestar» solo mira los últimos 15 días.** Una tutela que venció hace más de 15 días sin contestar es imposible, así que lo más viejo ya no sale como vencida ni como pendiente: el filtro «Vencidas sin contestar (15 días)», el chip de «Vencida hace N días» y la marca «Sin envío reconocido» de la columna Contestación se limitan a ese plazo (antes 45 días, y el filtro no tenía límite, por eso salían tutelas de septiembre y octubre). Los correos enviados de Tutelas@ se siguen leyendo 30 días atrás para reconocer las contestaciones. En el informe **Cumplimiento de contestaciones**, lo que venció hace más de 15 días sin registro de contestación se cuenta como «Sin dato» (se asume contestado) y ya no como vencido; la columna se llama ahora «Sin dato».
+
 ## 2026-12-01 (308)
 - **Próximos cumpleaños: ya no dice cuántos años cumple cada persona.** En la banda de Colaboradores MD queda solo el día y el mes («3 de diciembre») y los días que faltan. Los correos de felicitación no llevaban la edad.
 

@@ -58,7 +58,7 @@ export default function CumplimientoTutelasTab({ tutelas, notify }){
         {filas.length === 0 ? <div className="empty-state empty-state-compact">No hay tutelas con vencimiento en {periodo}.</div> : (
           <div className="table-wrap">
             <table className="rama-tabla">
-              <thead><tr><th>{por}</th><th className="rama-num">Total</th><th className="rama-num">A tiempo</th><th className="rama-num">Tarde</th><th className="rama-num" title="Marcadas contestadas pero sin fecha de contestación: no se pueden medir">Sin fecha</th><th className="rama-num">Vencidas</th><th className="rama-num">Pendientes</th><th className="rama-num">% a tiempo</th></tr></thead>
+              <thead><tr><th>{por}</th><th className="rama-num">Total</th><th className="rama-num">A tiempo</th><th className="rama-num">Tarde</th><th className="rama-num" title="No se pueden medir: marcadas contestadas sin fecha de contestación, o vencidas hace más de 15 días sin registro (se asume que se contestaron)">Sin dato</th><th className="rama-num">Vencidas</th><th className="rama-num">Pendientes</th><th className="rama-num">% a tiempo</th></tr></thead>
               <tbody>
                 {grupos.map(g => (
                   <tr key={g.nombre}>
@@ -79,7 +79,7 @@ export default function CumplimientoTutelasTab({ tutelas, notify }){
             </table>
           </div>
         )}
-        <p className="save-hint" style={{ marginTop: 12 }}>% a tiempo = a tiempo ÷ (a tiempo + tarde + vencidas sin contestar); no cuenta las pendientes ni las que no tienen fecha de contestación. El Excel trae el resumen y el detalle tutela por tutela.</p>
+        <p className="save-hint" style={{ marginTop: 12 }}>% a tiempo = a tiempo ÷ (a tiempo + tarde + vencidas sin contestar); no cuenta las pendientes ni las «sin dato» (sin fecha de contestación, o vencidas hace más de 15 días sin registro: se asume que se contestaron). El Excel trae el resumen y el detalle tutela por tutela.</p>
       </div>
     </div>
   );

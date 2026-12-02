@@ -55,7 +55,7 @@ export async function generarExcelCumplimientoTutelas({ titulo, porNombre, grupo
   const n1 = ws.addRow(['% a tiempo = contestadas hasta el vencimiento ÷ (a tiempo + tarde + vencidas sin contestar). No cuenta las pendientes ni las marcadas contestadas sin fecha.']); ws.mergeCells(n1.number, 1, n1.number, 8);
   n1.getCell(1).font = { name: 'Aptos Narrow', size: 10, italic: true, color: { argb: 'FF5B6663' } }; n1.getCell(1).alignment = { wrapText: true }; n1.height = 28;
   ws.addRow([]);
-  const cab = ws.addRow([porNombre, 'Total', 'A tiempo', 'Tarde', 'Sin fecha', 'Vencidas', 'Pendientes', '% a tiempo']);
+  const cab = ws.addRow([porNombre, 'Total', 'A tiempo', 'Tarde', 'Sin dato', 'Vencidas', 'Pendientes', '% a tiempo']);
   estilizarEncabezadoXlsx(cab);
   const primera = cab.number + 1;
   [...grupos, total].forEach(g => ws.addRow([g.nombre, g.total, g.aTiempo, g.tarde, g.sinFecha, g.vencida, g.pendiente, g.pct == null ? '' : g.pct]));
@@ -66,7 +66,7 @@ export async function generarExcelCumplimientoTutelas({ titulo, porNombre, grupo
   const d = wb.addWorksheet('Detalle');
   d.columns = [12, 18, 36, 18, 14, 14, 16, 16, 18].map(width => ({ width }));
   estilizarEncabezadoXlsx(d.addRow(['No Tutela', 'Entidad', 'Cliente', 'Tipo Respuesta', 'Vencimiento', 'Venc. efectivo', 'Contestada el', 'Estado', 'Abogado']));
-  const ETIQUETA = { 'a-tiempo': 'A tiempo', tarde: 'Tarde', 'sin-fecha': 'Contestada sin fecha', vencida: 'Vencida sin contestar', pendiente: 'Pendiente' };
+  const ETIQUETA = { 'a-tiempo': 'A tiempo', tarde: 'Tarde', 'sin-fecha': 'Contestada sin fecha', 'sin-registro': 'Sin registro (venció hace más de 15 días)', vencida: 'Vencida sin contestar', pendiente: 'Pendiente' };
   detalle.forEach(f => {
     const no = Number.isFinite(Number(f.t.NoTutela)) && f.t.NoTutela !== '' ? Number(f.t.NoTutela) : (f.t.NoTutela || '');
     d.addRow([no, f.t.Entidad || '', f.t.Cliente || '', f.t.TipoRespuesta || '', fechaISOaExcel(f.venc), fechaISOaExcel(f.ef), fechaISOaExcel(f.fc), ETIQUETA[f.estado] || f.estado, f.t.AbogadoRespuesta || '']);

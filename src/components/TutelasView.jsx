@@ -3,7 +3,7 @@ import { ICON_SVG, TUTELAS_REMITENTES_PERMITIDOS } from '../config';
 import { fmtDate, listarEnviadosConAdjuntos, mensajeError } from '../lib/graph';
 import { contestacionesDeEnviados, enviadasPorTutela, vencimientoEfectivo } from '../lib/contestacionesEnviadas';
 import { cargarModulo } from '../lib/cargaModulo';
-import { chipVencimiento, coincideFiltroVencimiento, textoBuscableTutela } from '../lib/tutelasSeguimiento';
+import { chipVencimiento, coincideFiltroVencimiento, textoBuscableTutela, DIAS_SEGUIMIENTO_TUTELAS } from '../lib/tutelasSeguimiento';
 import { generarExcelListaTutelas } from '../lib/tutelasExcel';
 import IconButton, { IconTextButton } from './IconButton';
 import ColumnHeaderMenu from './ColumnHeaderMenu';
@@ -66,15 +66,18 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
   const vencenHoy = tutelas.filter(t => String(t.FechaVencimiento||"").slice(0,10) === hoyISO()).length;
   // «Contestación» (2026-11-03, pedido del usuario): reconoce en los Enviados de Tutelas@ el correo de contestación de cada tutela (por su número) y la marca como Enviada;
   // lo que sigue sin correo queda «Por contestar». Se revisa solo al abrir (sin ventanas de permiso) y con el botón «Revisar enviadas». Solo se hace seguimiento a lo que
-  // venció en los últimos 45 días (lo anterior no se marca como pendiente).
-  const DIAS_SEGUIMIENTO = 45;
+  // venció en los últimos 15 días (pedido del usuario 2026-12-01: una tutela sin contestar de más de 15 días es imposible; lo anterior no se marca como pendiente ni como vencida).
+  const DIAS_SEGUIMIENTO = DIAS_SEGUIMIENTO_TUTELAS;
+  const DIAS_LECTURA = 30;   // cuánto atrás se leen los Enviados de Tutelas@ (más que el seguimiento: la contestación sale antes del vencimiento)
   const [envios, setEnvios] = useState(null);          // Map id → { fecha, tipo } del último escaneo
   const [revisando, setRevisando] = useState(false);
   const [errorRevision, setErrorRevision] = useState('');   // por qué falló la última revisión (la automática no muestra avisos)
   const [filtroEnvio, setFiltroEnvio] = useState('todas'); // 'todas' | 'porContestar' | 'enviadas'
   const [filtroVenc, setFiltroVenc] = useState('todas');   // 'todas' | 'hoy' | 'semana' | 'vencidas'
   const [generandoExcel, setGenerandoExcel] = useState(false);
-  const desdeISO = (() => { const d = new Date(); d.setDate(d.getDate() - DIAS_SEGUIMIENTO); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); })();
+  const fechaAtras = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+  const desdeISO = fechaAtras(DIAS_SEGUIMIENTO);
+  const lecturaISO = fechaAtras(DIAS_LECTURA);
   function estadoDe(t){
     const venc = String(t.FechaVencimiento||"").slice(0,10);
     const guardada = String(t.Contestada||"").trim().toUpperCase() === 'SI';
@@ -97,13 +100,13 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
     if(!liveMode || !config?.TUTELAS_BUZON_CORREO) return;
     setRevisando(true); setErrorRevision('');
     try{
-      const mensajes = await listarEnviadosConAdjuntos(config.TUTELAS_BUZON_CORREO, desdeISO, silencioso);
+      const mensajes = await listarEnviadosConAdjuntos(config.TUTELAS_BUZON_CORREO, lecturaISO, silencioso);
       const mapa = enviadasPorTutela(tutelas, contestacionesDeEnviados(mensajes));
       setEnvios(mapa);
       const nuevas = [...mapa.entries()].filter(([id]) => { const t = tutelas.find(x => x.id === id); return t && String(t.Contestada||"").trim().toUpperCase() !== 'SI'; }).map(([id, e]) => ({ id, fecha: e.fecha }));
       let guardadas = 0;
       if(canWrite && onMarcarContestadas && nuevas.length) guardadas = await onMarcarContestadas(nuevas, silencioso);
-      if(!silencioso) notify?.(mapa.size ? ('Se reconocieron ' + mapa.size + ' contestaciones enviadas desde Tutelas@' + (guardadas ? ' (' + guardadas + ' nuevas guardadas)' : '') + '.') : ('No encontré contestaciones enviadas en los últimos ' + DIAS_SEGUIMIENTO + ' días.'), 'success');
+      if(!silencioso) notify?.(mapa.size ? ('Se reconocieron ' + mapa.size + ' contestaciones enviadas desde Tutelas@' + (guardadas ? ' (' + guardadas + ' nuevas guardadas)' : '') + '.') : ('No encontré contestaciones enviadas en los últimos ' + DIAS_LECTURA + ' días.'), 'success');
     }catch(err){
       console.error('Revisar enviadas:', err);
       setErrorRevision(mensajeError(err));
@@ -235,7 +238,7 @@ export default function TutelasView({ onMarcarContestadas, tutelas, temas, searc
           Alineada a la derecha, también pedido explícito. */}
       <div style={{display:'flex', gap:10, flexWrap:'wrap', justifyContent:'flex-end', alignItems:'center', marginBottom:16}}>
         <span style={{display:'inline-flex', gap:6, flexWrap:'wrap'}} role="group" aria-label="Filtrar por vencimiento">
-          {[['todas','Todos los vencimientos'],['hoy','Vencen hoy'],['semana','Esta semana'],...(hayEstado ? [['vencidas','Vencidas sin contestar']] : [])].map(([k, etiqueta]) => (
+          {[['todas','Todos los vencimientos'],['hoy','Vencen hoy'],['semana','Esta semana'],...(hayEstado ? [['vencidas','Vencidas sin contestar (15 días)']] : [])].map(([k, etiqueta]) => (
             <button key={k} type="button" className={"filter-chip" + (filtroVenc === k ? " active" : "")} aria-pressed={filtroVenc === k} onClick={() => setFiltroVenc(k)}>{etiqueta}</button>
           ))}
         </span>
