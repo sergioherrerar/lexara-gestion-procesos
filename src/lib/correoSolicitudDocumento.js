@@ -24,6 +24,19 @@ export function saludoFactura(nombre, fecha = new Date()){
   return nombre ? esc(nombre) + ', ' + saludo + '.' : saludo.charAt(0).toUpperCase() + saludo.slice(1) + '.';
 }
 
+// Órdenes de compra del GRUPO COLMÉDICA (Aliansalud, Colmédica, Unidad Médica y de Diagnóstico; 2026-12-05, pedido del usuario): el correo va para la Dra. Yessica Bernal (la misma de las propuestas) y abre así:
+// «Hola Dra. Yessica buenos días. Envío soportes adjuntos para la generación del número de orden de compra con el siguiente detalle:». Las demás órdenes siguen igual (sin destinatario fijo, «Por favor generar…»).
+const ES_GRUPO_COLMEDICA = /aliansalud|colm[eé]dica|\bumd\b|unidad m[eé]dica/i;
+export const PARA_EXTRA_GRUPO_COLMEDICA = [];   // otras personas que también reciben estas órdenes (se agregan aquí, p. ej. Eimy Camila Bello Niño cuando se tenga su correo)
+export function esOrdenGrupoColmedica(cliente, documento){
+  return ES_GRUPO_COLMEDICA.test([cliente && cliente.RazonSocial, cliente && cliente.Entidad, documento && documento.Cliente].filter(Boolean).join(' '));
+}
+/** Para quién va la solicitud de una orden del grupo Colmédica: Yessica (Aliansalud usa su dominio; Colmédica y UMD, el de Colmédica) y quienes se agreguen en PARA_EXTRA_GRUPO_COLMEDICA. */
+export function destinatariosOrdenGrupoColmedica(cliente, documento){
+  const texto = [cliente && cliente.RazonSocial, cliente && cliente.Entidad, documento && documento.Cliente].filter(Boolean).join(' ');
+  return [/aliansalud/i.test(texto) ? 'YessicaB@aliansalud.com.co' : 'YessicaB@colmedica.com', ...PARA_EXTRA_GRUPO_COLMEDICA];
+}
+
 export const CATEGORIA_SOLICITUD_FACTURA = 'Solicitud de factura electrónica';
 export const CATEGORIA_SOLICITUD_ORDEN = 'Solicitud de orden de compra';
 
@@ -46,6 +59,7 @@ export const PREFIJOS_ASUNTO_SOLICITUD = /^\s*(Emisi[oó]n de factura electr[oó
 export function construirCorreoSolicitudDocumento({ tipo, documento, cliente, pilaDestinatario, srcFirma }){
   const d = documento || {};
   const esFactura = tipo === 'factura';
+  const grupoColmedica = !esFactura && esOrdenGrupoColmedica(cliente, d);
   const lineas = facturaLineItems(d).filter(li => li.Descripcion || parseMonto(li.Cantidad) || parseMonto(li.ValorUnitario) || li.Total);
   const { subtotal, iva, total } = computeFacturaTotals(d);
   const retIva = parseMonto(d.RetIva);
@@ -71,10 +85,12 @@ export function construirCorreoSolicitudDocumento({ tipo, documento, cliente, pi
     : '<p style="margin:14px 0 0; font-size:13.5px; color:#b3590a;">El documento aún no tiene líneas de detalle.</p>';
   const asunto = asuntoSolicitudDocumento({ tipo, documento: d, cliente });
   const html = `<div style="font-family:'Segoe UI', Arial, sans-serif; color:#1c2624; max-width:760px;">
-  <p style="margin:0 0 12px; font-size:15px;">${saludoFactura(pilaDestinatario)}</p>
+  <p style="margin:0 0 12px; font-size:15px;">${grupoColmedica ? 'Hola Dra. Yessica ' + (new Date().getHours() < 12 ? 'buenos días' : 'buenas tardes') + '.' : saludoFactura(pilaDestinatario)}</p>
   <p style="margin:0 0 14px; font-size:15px; line-height:1.55;">${esFactura
     ? 'Por favor <strong>emitir factura electrónica</strong> con el siguiente detalle:'
-    : 'Por favor <strong>generar el número de orden de compra</strong> con el siguiente detalle:'}</p>
+    : (grupoColmedica
+      ? 'Envío soportes adjuntos para la <strong>generación del número de orden de compra</strong> con el siguiente detalle:'
+      : 'Por favor <strong>generar el número de orden de compra</strong> con el siguiente detalle:')}</p>
   <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%; border-collapse:collapse;">
     ${fila('Cliente', razon ? esc(razon) : '')}
     ${fila('NIT', cliente?.Nit ? esc(cliente.Nit) : '')}
@@ -118,9 +134,10 @@ export async function crearBorradorSolicitudDocumento({ tipo, documento, cliente
     htmlBody = /<\/body>/i.test(htmlBody) ? htmlBody.replace(/<\/body>/i, () => bloque + '</body>') : htmlBody + bloque;
   }
   const r = await crearBorradorConImagenesInline({
-    to: esFactura ? [beatriz.correo] : [], cc: [CORREO_GERENCIA_NOVEDADES], subject: correo.asunto, htmlBody, imagenes: [firma],
+    to: esFactura ? [beatriz.correo] : (esOrdenGrupoColmedica(cliente, documento) ? destinatariosOrdenGrupoColmedica(cliente, documento) : []), cc: [CORREO_GERENCIA_NOVEDADES], subject: correo.asunto, htmlBody, imagenes: [firma],
     adjuntos: [...(pdf ? [{ nombre: pdf.nombre, contentType: 'application/pdf', base64: bytesABase64(pdf.bytes), tamano: pdf.bytes.length }] : []), ...(anexos?.adjuntos || [])],
     categorias: [(esFactura ? CATEGORIA_SOLICITUD_FACTURA : CATEGORIA_SOLICITUD_ORDEN) + ' (borrador)'], buzon: REMITENTE_SOPORTE, caerAlBuzonPropio: true,
   });
-  return { ...r, para: esFactura ? beatriz.correo : '', remitente: REMITENTE_SOPORTE };
+  const paraOrden = !esFactura && esOrdenGrupoColmedica(cliente, documento) ? destinatariosOrdenGrupoColmedica(cliente, documento).join(', ') : '';
+  return { ...r, para: esFactura ? beatriz.correo : paraOrden, remitente: REMITENTE_SOPORTE };
 }

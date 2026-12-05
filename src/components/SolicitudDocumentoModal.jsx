@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import VistaPreviaCorreo from './VistaPreviaCorreo';
 import { IconTextButton } from './IconButton';
 import { crearBorradorConImagenesInline, enviarCorreoDirecto, firmaComoImagenInline, mensajeError } from '../lib/graph';
-import { construirCorreoSolicitudDocumento, CATEGORIA_SOLICITUD_FACTURA, CATEGORIA_SOLICITUD_ORDEN } from '../lib/correoSolicitudDocumento';
+import { construirCorreoSolicitudDocumento, esOrdenGrupoColmedica, destinatariosOrdenGrupoColmedica, CATEGORIA_SOLICITUD_FACTURA, CATEGORIA_SOLICITUD_ORDEN } from '../lib/correoSolicitudDocumento';
 import { destinatariaNovedades, nombreDeSaludo, CORREO_GERENCIA_NOVEDADES } from '../lib/novedadesNomina';
 
 // Se abre al guardar un borrador creado desde «Honorarios por Proceso» (2026-10-29, pedido del usuario): correo de solicitud con el detalle del documento ya guardado.
@@ -18,7 +18,11 @@ function leerRecientes(){ try{ const l = JSON.parse(localStorage.getItem(CLAVE_R
 export default function SolicitudDocumentoModal({ tipo, documento, clientes, colaboradores, liveMode, notify, onClose }){
   const esFactura = tipo === 'factura';
   const [firma, setFirma] = useState(null);
-  const [paraManual, setParaManual] = useState('');
+  const [paraManual, setParaManual] = useState(() => {
+    // Orden del grupo Colmédica: ya viene para la Dra. Yessica (se puede cambiar).
+    const cli = (clientes || []).find(c => String(c.id) === String(documento?.CodigoCliente)) || null;
+    return tipo !== 'factura' && esOrdenGrupoColmedica(cli, documento) ? destinatariosOrdenGrupoColmedica(cli, documento)[0] : '';
+  });
   const [recientes] = useState(leerRecientes);
   const [confirmando, setConfirmando] = useState(false);
   const [accion, setAccion] = useState('');
