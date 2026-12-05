@@ -11,7 +11,7 @@ const iso = v => String(v || '').slice(0, 10);
 const TABLA_ETAPAS = [
   ['entrega poder demanda', ['entrega poder demanda', 'entrega de poder demanda', 'entrega de poder para presentar la demanda', 'entrega del poder para presentar la demanda']],
   ['entrega poder', ['entrega poder', 'entrega de poder', 'entrega del poder']],
-  ['contestacion', ['contestacion', 'contestacion de la demanda', 'contestacion a la demanda', 'presentacion de la contestacion de la demanda']],
+  ['contestacion', ['contestacion', 'contestacion de la demanda', 'contestacion a la demanda', 'presentacion de la contestacion de la demanda', 'radicacion de contestacion', 'radicacion de la contestacion', 'radicacion contestacion']],   // «Radicacion de contestacion» es la misma etapa en las opciones de la forma de pago
   ['sentencia 1ra', ['sentencia 1ra', 'sentencia de primera instancia', 'sentencia primera instancia', 'sentencia de primera o unica instancia', 'sentencia de 1ra instancia']],
   ['sentencia 2da', ['sentencia 2da', 'sentencia de segunda instancia', 'sentencia segunda instancia', 'sentencia de 2da instancia']],
   ['admision', ['admision', 'admision de la demanda', 'auto admisorio']],
@@ -20,6 +20,7 @@ const TABLA_ETAPAS = [
   ['auto de pruebas', ['auto de pruebas', 'auto de decreto de pruebas', 'decreto de pruebas']],
   ['pro frente a las exepciones', ['pro frente a las exepciones', 'pro frente a las excepciones', 'pronunciamiento frente a las excepciones', 'pronunciamiento frente a las exepciones']],
   ['reforma', ['reforma', 'reforma de la demanda']],
+  ['acta de audiencia', ['acta de audiencia', 'acta audiencia']],   // la forma de pago la escribe «Acta Audiencia»
 ];
 const PATRONES = TABLA_ETAPAS.flatMap(([clave, alias]) => alias.map(a => ({ clave, alias: norm(a) }))).sort((a, b) => b.alias.length - a.alias.length);
 /** Nombre canónico de una etapa (para compararla aunque se escriba «Entrega de Poder» o «Entrega Poder»). Si no está en la tabla, el nombre normalizado. */
