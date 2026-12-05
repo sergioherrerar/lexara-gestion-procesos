@@ -44,7 +44,7 @@ function facturaParaPago(facturas, contrato, etapa){
   return (facturas||[]).find(f => f.Contrato && normalize(f.Contrato) === targetContrato && f.EtapaContrato && normalize(f.EtapaContrato) === targetEtapa) || null;
 }
 
-export default function FormaPagoDrawer({ formaPago, procesos, facturas, onClose, onSave, onDelete, liveMode, saving, canWrite = true }){
+export default function FormaPagoDrawer({ formaPago, procesos, facturas, onClose, onSave, onDelete, onAbrirFactura, liveMode, saving, canWrite = true }){
   const [form, setForm] = useState(null);
 
   useEffect(() => {
@@ -140,8 +140,12 @@ export default function FormaPagoDrawer({ formaPago, procesos, facturas, onClose
                       <td className="linea-pago-factura">
                         {(() => {
                           const valor = facturaPagoActual(n);
+                          // El número de factura abre esa factura (2026-12-05, pedido del usuario): se busca por su número entre las facturas cargadas.
+                          const fac = valor ? (facturas || []).find(x => String(facturaNumero(x)).trim() === String(valor).trim()) : null;
                           return valor
-                            ? <span className="linea-pago-factura-match">{valor}</span>
+                            ? (fac && onAbrirFactura
+                              ? <button type="button" className="linea-pago-factura-match linea-pago-factura-link" onClick={() => onAbrirFactura(fac.id)} title={'Abrir la factura ' + valor}>{valor}</button>
+                              : <span className="linea-pago-factura-match" title={fac ? undefined : 'No encontré esta factura en la lista de Facturas cargada'}>{valor}</span>)
                             : <span className="linea-pago-factura-sin">—</span>;
                         })()}
                       </td>

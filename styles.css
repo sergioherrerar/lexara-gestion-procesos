@@ -2884,6 +2884,8 @@ details > .venc-grupo-titulo{cursor:pointer; list-style:revert;}
 
   /* ---------- Órdenes de compra (2026-12-01) ---------- */
   td.num, th.num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  button.linea-pago-factura-link{border:none; font:inherit; cursor:pointer;}
+  button.linea-pago-factura-link:hover, button.linea-pago-factura-link:focus-visible{text-decoration:underline; filter:brightness(1.08);}
   .oc-franja{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:0 0 14px;}
   .oc-dato{background:var(--blanco, #fff); border:1px solid var(--gris-linea, #e0e2e0); border-radius:10px; padding:10px 14px; display:flex; flex-direction:column; gap:2px;}
   .oc-dato strong{font-size:20px; color:var(--verde-oscuro); font-variant-numeric:tabular-nums;}

@@ -495,6 +495,7 @@ export default function App(){
         onClose={app.closeFormaPagoDrawer}
         onSave={app.saveFormaPago}
         onDelete={app.deleteFormaPago}
+        onAbrirFactura={app.abrirFacturaDesdeFormaPago}
         saving={app.saving}
         canWrite={app.canWrite}
       />
