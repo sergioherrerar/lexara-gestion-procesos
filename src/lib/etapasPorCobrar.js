@@ -9,18 +9,30 @@ const iso = v => String(v || '').slice(0, 10);
 // Una etapa cuenta como cobrada si es la del documento O si aparece en la descripción de alguna de sus líneas. Cada etapa se reconoce por su nombre o por sus frases habituales; se busca primero lo más largo
 // para que «Entrega poder Demanda» no cuente también como «Entrega poder».
 const TABLA_ETAPAS = [
-  ['entrega poder demanda', ['entrega poder demanda', 'entrega de poder demanda', 'entrega de poder para presentar la demanda', 'entrega del poder para presentar la demanda']],
-  ['entrega poder', ['entrega poder', 'entrega de poder', 'entrega del poder']],
-  ['contestacion', ['contestacion', 'contestacion de la demanda', 'contestacion a la demanda', 'presentacion de la contestacion de la demanda', 'radicacion de contestacion', 'radicacion de la contestacion', 'radicacion contestacion']],   // «Radicacion de contestacion» es la misma etapa en las opciones de la forma de pago
-  ['sentencia 1ra', ['sentencia 1ra', 'sentencia de primera instancia', 'sentencia primera instancia', 'sentencia de primera o unica instancia', 'sentencia de 1ra instancia']],
-  ['sentencia 2da', ['sentencia 2da', 'sentencia de segunda instancia', 'sentencia segunda instancia', 'sentencia de 2da instancia']],
-  ['admision', ['admision', 'admision de la demanda', 'auto admisorio']],
-  ['radicacion demanda', ['radicacion demanda', 'radicacion de la demanda']],
-  ['radicacion conciliacion', ['radicacion conciliacion', 'radicacion de la solicitud de conciliacion']],
-  ['auto de pruebas', ['auto de pruebas', 'auto de decreto de pruebas', 'decreto de pruebas']],
-  ['pro frente a las exepciones', ['pro frente a las exepciones', 'pro frente a las excepciones', 'pronunciamiento frente a las excepciones', 'pronunciamiento frente a las exepciones']],
+  // Cada etapa se reconoce por su nombre y por las palabras que la identifican (2026-12-05, aclaración del usuario: antes las facturas no se escribían con el nombre exacto de la etapa, pero siempre nombran la clave:
+  // «audiencia», «contestación», «sentencia», «admisión»…). Se busca primero lo más largo, así lo específico gana a lo general («entrega poder Demanda» no cuenta como «entrega poder»; «sentencia de segunda instancia»
+  // no cuenta como «sentencia 1ra»; «audiencia del artículo 72» no cuenta como una audiencia cualquiera). Lo que queda genérico («sentencia», «audiencia»…) se asigna a la etapa por defecto de esa familia.
+  ['entrega poder demanda', ['entrega poder demanda', 'entrega de poder demanda', 'entrega de poder para presentar la demanda', 'entrega del poder para presentar la demanda', 'poder para presentar la demanda', 'poder para demandar']],
+  ['entrega poder', ['entrega poder', 'entrega de poder', 'entrega del poder', 'otorgamiento de poder', 'otorgamiento del poder', 'recibo del poder', 'poder otorgado']],
+  ['contestacion', ['contestacion', 'contestacion de la demanda', 'contestacion a la demanda', 'presentacion de la contestacion de la demanda', 'radicacion de contestacion', 'radicacion de la contestacion', 'radicacion contestacion', 'contestar la demanda', 'contesta la demanda']],   // «Radicacion de contestacion» es la misma etapa en las opciones de la forma de pago
+  ['sentencia 2da', ['sentencia 2da', 'sentencia de segunda instancia', 'sentencia segunda instancia', 'sentencia de 2da instancia', 'sentencia segunda', 'sentencia de segunda', 'fallo de segunda instancia', 'segunda instancia', '2da instancia']],
+  ['sentencia 1ra', ['sentencia 1ra', 'sentencia de primera instancia', 'sentencia primera instancia', 'sentencia de primera o unica instancia', 'sentencia de 1ra instancia', 'sentencia primera', 'sentencia de primera', 'fallo de primera instancia', 'primera instancia', '1ra instancia', 'sentencia', 'fallo']],
+  ['admision', ['admision', 'admision de la demanda', 'auto admisorio', 'admite la demanda', 'admitida la demanda']],
+  ['radicacion demanda', ['radicacion demanda', 'radicacion de la demanda', 'presentacion de la demanda', 'radica la demanda']],
+  ['radicacion conciliacion', ['radicacion conciliacion', 'radicacion de la solicitud de conciliacion', 'solicitud de conciliacion']],
+  ['audiencia de conciliacion', ['audiencia de conciliacion', 'audiencia conciliacion']],
+  ['auto de pruebas', ['auto de pruebas', 'auto de decreto de pruebas', 'decreto de pruebas', 'decreta las pruebas', 'auto que decreta las pruebas']],
+  ['pro frente a las exepciones', ['pro frente a las exepciones', 'pro frente a las excepciones', 'pronunciamiento frente a las excepciones', 'pronunciamiento frente a las exepciones', 'excepciones', 'exepciones']],
+  ['escrito de oposicion', ['escrito de oposicion', 'oposicion']],
+  ['recurso de reposicion', ['recurso de reposicion', 'reposicion']],
   ['reforma', ['reforma', 'reforma de la demanda']],
-  ['acta de audiencia', ['acta de audiencia', 'acta audiencia']],   // la forma de pago la escribe «Acta Audiencia»
+  ['aud articulo 72', ['aud articulo 72', 'audiencia articulo 72', 'audiencia del articulo 72', 'audiencia de articulo 72']],
+  ['aud articulo 77 del cpl y ss', ['aud articulo 77 del cpl y ss', 'aud articulo 77', 'audiencia articulo 77', 'audiencia del articulo 77']],
+  ['acta de audiencia', ['acta de audiencia', 'acta audiencia', 'audiencia']],   // cualquier otra mención de «audiencia» (acta, inicial, de trámite…) es la etapa de audiencia
+  ['cuota litis', ['cuota litis']],
+  ['administracion proceso', ['administracion proceso', 'administracion del proceso']],
+  ['asesoria', ['asesoria', 'asesorias']],
+  ['tutelas', ['tutela', 'tutelas', 'accion de tutela']],
 ];
 const PATRONES = TABLA_ETAPAS.flatMap(([clave, alias]) => alias.map(a => ({ clave, alias: norm(a) }))).sort((a, b) => b.alias.length - a.alias.length);
 /** Nombre canónico de una etapa (para compararla aunque se escriba «Entrega de Poder» o «Entrega Poder»). Si no está en la tabla, el nombre normalizado. */
