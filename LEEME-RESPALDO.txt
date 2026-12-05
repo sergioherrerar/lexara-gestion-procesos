@@ -1,0 +1,43 @@
+RESPALDO DE LEXARA — cómo recuperar todo si este computador falla
+==================================================================
+
+Esta carpeta ("Respaldo Lexara") vive en la biblioteca «Administracion Lexara - Documentos» de SharePoint, dentro de
+Intereses\sergio, así que se puede abrir desde cualquier computador con la cuenta del despacho (sharepoint.com o la app de OneDrive).
+
+QUÉ HAY AQUÍ
+- codigo\lexara-gestion-procesos.bundle ... TODO el código del portal de gestión de procesos, con todo su historial (un solo archivo).
+- otros-proyectos\ ... el código de Pagina-Lexara (pagina-lexara.bundle) y de «Creación de Excel» (creacion-de-excel.bundle y
+  además la carpeta copiada tal cual). «Creación de Excel» NO está en GitHub: solo estaba en el computador.
+- paquetes-cpanel\ ... el paquete más reciente de la app, del robot de tutelas, de Lexara al Día, del portal de clientes, etc.
+- notas-claude\memory\ ... las notas que Claude guarda sobre el proyecto (reglas del usuario, decisiones, pendientes).
+- notas-claude\conversaciones-*.zip ... (opcional) las conversaciones con Claude, comprimidas, una por proyecto.
+- sin-git\ ... carpetas y archivos sueltos que no están en GitHub.
+- ULTIMO-RESPALDO.txt ... cuándo se hizo la última copia y de qué versión.
+
+DÓNDE MÁS ESTÁ EL CÓDIGO
+- En GitHub: https://github.com/sergioherrerar/lexara-gestion-procesos (copia principal; el portal publicado en GitHub Pages sale de ahí)
+  y https://github.com/sergioherrerar/Pagina-Lexara.
+- En cPanel (www.lexaraabogados.com/app): solo la app ya compilada, no el código.
+- Los DATOS (procesos, facturas, tutelas, etc.) viven en SharePoint, no en este computador: no se pierden si el equipo falla.
+
+CÓMO RECUPERAR EN OTRO COMPUTADOR (de la forma más fácil a la más completa)
+1. Instalar Git y Node.js (versión LTS).
+2. Traer el código:
+     git clone https://github.com/sergioherrerar/lexara-gestion-procesos.git
+   Si GitHub no estuviera disponible, desde el archivo de esta carpeta:
+     git clone codigo\lexara-gestion-procesos.bundle lexara-gestion-procesos
+   (igual para los otros proyectos, con los archivos de otros-proyectos\).
+3. Dentro de la carpeta:  npm install   y luego   npm run dev   (para probar)  o  npx vite build  (para compilar).
+4. Para publicar de nuevo: seguir CHANGELOG.md y las notas de notas-claude\memory (flujo de publicación: build, copiar a la
+   raíz, commit y push; el paquete de cPanel sale con  npm run build:cpanel).
+5. Las notas de Claude: copiar notas-claude\memory a
+     C:\Users\<usuario>\.claude\projects\<carpeta del proyecto>\memory
+   para que Claude vuelva a conocer las reglas y decisiones.
+
+LO QUE NO ESTÁ EN NINGÚN RESPALDO (por seguridad)
+- Claves y contraseñas (Azure, Anthropic, Instagram, etc.): no se guardan en el código ni aquí. Las claves del robot y de los
+  PHP están en los archivos config.php del hosting (cPanel). Hay que guardarlas aparte, en un administrador de contraseñas.
+
+CÓMO REPETIR EL RESPALDO
+  powershell -ExecutionPolicy Bypass -File respaldo-lexara.ps1
+  (con -ConConversaciones agrega también las conversaciones comprimidas).

@@ -5,6 +5,53 @@
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9% ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const iso = v => String(v || '').slice(0, 10);
 
+// Una orden de compra o una factura puede cobrar VARIAS etapas a la vez (2026-12-05, OC-2026-0273: la etapa del documento es «Entrega poder Demanda» y en sus líneas también cobra «Contestación de la demanda»).
+// Una etapa cuenta como cobrada si es la del documento O si aparece en la descripción de alguna de sus líneas. Cada etapa se reconoce por su nombre o por sus frases habituales; se busca primero lo más largo
+// para que «Entrega poder Demanda» no cuente también como «Entrega poder».
+const TABLA_ETAPAS = [
+  ['entrega poder demanda', ['entrega poder demanda', 'entrega de poder demanda', 'entrega de poder para presentar la demanda', 'entrega del poder para presentar la demanda']],
+  ['entrega poder', ['entrega poder', 'entrega de poder', 'entrega del poder']],
+  ['contestacion', ['contestacion', 'contestacion de la demanda', 'contestacion a la demanda', 'presentacion de la contestacion de la demanda']],
+  ['sentencia 1ra', ['sentencia 1ra', 'sentencia de primera instancia', 'sentencia primera instancia', 'sentencia de primera o unica instancia', 'sentencia de 1ra instancia']],
+  ['sentencia 2da', ['sentencia 2da', 'sentencia de segunda instancia', 'sentencia segunda instancia', 'sentencia de 2da instancia']],
+  ['admision', ['admision', 'admision de la demanda', 'auto admisorio']],
+  ['radicacion demanda', ['radicacion demanda', 'radicacion de la demanda']],
+  ['radicacion conciliacion', ['radicacion conciliacion', 'radicacion de la solicitud de conciliacion']],
+  ['auto de pruebas', ['auto de pruebas', 'auto de decreto de pruebas', 'decreto de pruebas']],
+  ['pro frente a las exepciones', ['pro frente a las exepciones', 'pro frente a las excepciones', 'pronunciamiento frente a las excepciones', 'pronunciamiento frente a las exepciones']],
+  ['reforma', ['reforma', 'reforma de la demanda']],
+];
+const PATRONES = TABLA_ETAPAS.flatMap(([clave, alias]) => alias.map(a => ({ clave, alias: norm(a) }))).sort((a, b) => b.alias.length - a.alias.length);
+/** Nombre canónico de una etapa (para compararla aunque se escriba «Entrega de Poder» o «Entrega Poder»). Si no está en la tabla, el nombre normalizado. */
+export function claveEtapa(etapa){
+  const n = norm(etapa);
+  const e = TABLA_ETAPAS.find(([, alias]) => alias.some(a => norm(a) === n));
+  return e ? e[0] : n;
+}
+/** Etapas (claves) que se nombran en un texto, p. ej. la descripción de una línea de la orden o de la factura. */
+export function etapasDeTexto(texto){
+  let s = ' ' + norm(texto) + ' ';
+  const salida = new Set();
+  for(const { clave, alias } of PATRONES){
+    const k = ' ' + alias + ' ';
+    if(s.includes(k)){ salida.add(clave); s = s.split(k).join('  '); }
+  }
+  return salida;
+}
+const cacheCubiertas = new WeakMap();
+/** Todas las etapas que cobra un documento (orden o factura): la suya y las de las descripciones de sus 6 líneas. → Set de claves. */
+export function etapasCubiertas(doc){
+  if(!doc || typeof doc !== 'object') return new Set();
+  let s = cacheCubiertas.get(doc);
+  if(s) return s;
+  s = new Set();
+  if(String(doc.EtapaContrato || '').trim()) s.add(claveEtapa(doc.EtapaContrato));
+  [1, 2, 3, 4, 5, 6].forEach(n => etapasDeTexto(doc['Descripcion' + n]).forEach(c => s.add(c)));
+  cacheCubiertas.set(doc, s);
+  return s;
+}
+const cubreEtapa = (doc, etapa) => etapasCubiertas(doc).has(claveEtapa(etapa));
+
 // Cómo se reconoce que pasó cada etapa (nombres de ETAPA_CONTRATO_OPTIONS, normalizados). 'poder' se detecta por correo; sin regla = manual.
 const REGLAS = [
   { etapas: ['entrega de poder', 'entrega poder', 'entrega poder demanda'], tipo: 'poder', nombre: 'El cliente envió el poder' },
@@ -72,8 +119,8 @@ export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos,
       const etapa = String(fp['Pago' + n] || '').trim();
       if(!etapa) return;
       if(String(fp['FacturaPago' + n] || '').trim()) return;
-      const cobrada = (facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && norm(f.EtapaContrato) === norm(etapa))
-        || (ordenesCompra || []).some(o => mismoContrato(o.Contrato, fp.Contrato) && norm(o.EtapaContrato) === norm(etapa));
+      const cobrada = (facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapa(f, etapa))
+        || (ordenesCompra || []).some(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapa(o, etapa));
       if(cobrada) return;
       const valor = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
       // Cuota de éxito («% Por Sentencia»…): el valor es un porcentaje, no salarios mínimos: no se suma como salarios.
@@ -139,8 +186,8 @@ export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, 
       const etapa = String(fp['Pago' + n] || '').trim();
       if(!etapa) return;
       if(String(fp['FacturaPago' + n] || '').trim()) return;
-      if((facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && norm(f.EtapaContrato) === norm(etapa))) return;
-      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && norm(o.EtapaContrato) === norm(etapa));
+      if((facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapa(f, etapa))) return;
+      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapa(o, etapa));
       if(!ordenes.length) return;
       const orden = ordenes.slice().sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))[0];
       const salarios = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
