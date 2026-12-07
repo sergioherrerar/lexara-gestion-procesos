@@ -13,6 +13,7 @@ import { useColumnSort } from '../hooks/useColumnSort';
 import { generarFichaProcesoPDF } from '../lib/informeProceso';
 import { generarImpulsoProcesalWord, enviarBorradorImpulsoProcesalGraph, abrirCorreoImpulsoProcesal } from '../lib/formatoImpulsoProcesal';
 import { ResumenAudienciasTerminos } from './AudienciasTerminosTab';
+import { prepararConsulta, procesoCoincide } from '../lib/busquedaProcesos';
 
 // La Entidad se compara sin mayúsculas, tildes ni espacios de más: «Particulares» y «PARTICULARES» son la misma (2026-12-01).
 const claveEntidad = e => String(e || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
@@ -149,21 +150,15 @@ export default function ProcesosView({ procesos, currentFilter, setFilter, searc
   const filterChips = [{key:'todos', label:'Todos'}, ...entidades.map(e => ({key:e, label:e}))];
   const totalTerminados = procesos.filter(isTerminado).length;
 
-  const query = (searchQuery||"").trim().toLowerCase();
   // Búsqueda (2026-10-15, pedido del usuario): además de Radicado/Cliente/Apoderado ahora también mira «Histórico números completos» y «No. completo». Si lo
   // escrito es un número, se compara también sin guiones ni espacios (11001310501220260011700 encuentra 11001-31-05-012-2026-00117-00).
-  const consultaNumerica = /^[0-9\s.\-–]+$/.test(query) ? query.replace(/[^0-9]/g, "") : "";
-  const coincideTexto = (valor) => {
-    const t = String(valor||"").toLowerCase();
-    if(!t) return false;
-    return t.includes(query) || (consultaNumerica.length >= 4 && t.replace(/[^0-9]/g, "").includes(consultaNumerica));
-  };
-  const rows = procesos.filter(p => matchesFilter(p, currentFilter) && (showTerminados ? isTerminado(p) : !isTerminado(p)) && (!query ||
-    coincideTexto(p.Radicado) ||
-    coincideTexto(p.NoCompleto) ||
-    coincideTexto(p.HistoricoNumerosCompletos) ||
-    (p.Cliente||"").toLowerCase().includes(query) ||
-    (p.Apoderado||"").toLowerCase().includes(query)) && rowMatches(p, COLUMNS))
+  // 2026-12-07: la búsqueda mira TODOS los números (corto, largo, histórico y los cortos que salen de ellos), el No. de contrato, Cliente, Apoderado y Despacho
+  // (ver lib/busquedaProcesos.js) y, mientras hay texto en el buscador, se busca en todos los procesos: sin importar el chip de Entidad ni si están vigentes o terminados
+  // (antes un contrato de otra Entidad o de un proceso terminado daba «No se encontraron procesos» sin explicar por qué).
+  const consulta = prepararConsulta(searchQuery);
+  const rows = procesos.filter(p => (consulta
+      ? procesoCoincide(p, consulta)
+      : (matchesFilter(p, currentFilter) && (showTerminados ? isTerminado(p) : !isTerminado(p)))) && rowMatches(p, COLUMNS))
     .sort((a,b) => (a.Radicado||"").localeCompare(b.Radicado||""));
   const sortedRows = sortRows(rows, COLUMNS);
 
@@ -172,7 +167,7 @@ export default function ProcesosView({ procesos, currentFilter, setFilter, searc
       <div className="view-header">
         <div>
           <h1>Procesos judiciales</h1>
-          <p>{rows.length} de {procesos.length} procesos{hasActiveFilters && <> · <button type="button" className="clear-filters-link" onClick={clearFilters}>Limpiar filtros de columna</button></>}</p>
+          <p>{rows.length} de {procesos.length} procesos{consulta && <> · buscando «{consulta.q}» en todos los procesos (vigentes y terminados, de cualquier Entidad)</>}{hasActiveFilters && <> · <button type="button" className="clear-filters-link" onClick={clearFilters}>Limpiar filtros de columna</button></>}</p>
         </div>
         <div className="view-header-acciones">
           {/* Tres accesos, del mismo tamaño: SIUGJ (radicar documentos, inicia sesión), SAMAI (lo contencioso administrativo, 2026-11-17) y la consulta pública de procesos de la Rama (2026-11-13). */}
