@@ -1511,6 +1511,7 @@ export function useLexaraApp(){
   function closeFormaPagoDrawer(){ setActiveFormaPagoId(null); setDraftFormaPago(null); reabrirProcesoSiCorresponde(); }
   // Desde el número de factura de un pago: cierra la forma de pago (sin volver al proceso todavía) y abre esa factura; al cerrar la factura se vuelve al proceso si venía de allí.
   function abrirFacturaDesdeFormaPago(id){ setActiveFormaPagoId(null); setDraftFormaPago(null); openFactura(id); }
+  function abrirOrdenDesdeFormaPago(id){ setActiveFormaPagoId(null); setDraftFormaPago(null); openOrdenCompra(id); }
   // Botón "+ Nueva forma de pago" del panel de un Proceso judicial: abre un
   // borrador con el Contrato ya lleno — sigue sin tocar SharePoint hasta
   // "Guardar cambios" (mismo criterio que Facturas/Órdenes de compra).
@@ -2476,7 +2477,7 @@ export function useLexaraApp(){
     activeFactura, openFactura, newFactura, duplicateFactura, abrirBorradorFactura, closeFacturaDrawer, saveFactura,
     crearCorreoSolicitudDocumento, generandoCorreoDoc,
     printFactura, autoPrintFacturaId, clearAutoPrint, copiaSoporteActual: colaCopiasSoporte[0] || null, terminarCopiaSoporte, createFacturaFromOrdenCompra, newFacturaFromProceso,
-    abrirFacturaDesdeFormaPago, activeOrdenCompra, openOrdenCompra, newOrdenCompra, duplicateOrdenCompra, newOrdenCompraFromProceso, abrirBorradorOrdenCompra, crearOrdenesCompraEnLote, crearFacturasDesdeOrdenes, closeOrdenCompraDrawer, saveOrdenCompra,
+    abrirFacturaDesdeFormaPago, abrirOrdenDesdeFormaPago, activeOrdenCompra, openOrdenCompra, newOrdenCompra, duplicateOrdenCompra, newOrdenCompraFromProceso, abrirBorradorOrdenCompra, crearOrdenesCompraEnLote, crearFacturasDesdeOrdenes, closeOrdenCompraDrawer, saveOrdenCompra,
     printOrdenCompra, autoPrintOrdenCompraId, clearAutoPrintOrdenCompra,
     activeColaborador, openColaborador, newColaborador, closeColaboradorDrawer, saveColaborador, deleteColaborador,
     activeFormaPago, openFormaPago, newFormaPagoFromProceso, closeFormaPagoDrawer, saveFormaPago, deleteFormaPago,

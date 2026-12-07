@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-07 (318)
+- **Forma de pago: la columna «Factura» muestra la orden de compra mientras no haya factura.** Si la etapa de un pago ya tiene orden de compra pero todavía no factura, aparece el número de la orden (por ejemplo OC-2026-0269) y al presionarlo se abre la orden. Cuando se detecta la factura, el número de la orden se cambia solo por el de la factura (también si la orden ya trae su factura asociada). La factura se reconoce por contrato y etapa, por la etapa nombrada en sus líneas o por su valor en salarios; las anuladas no cuentan, y una factura que no nombra ninguna etapa del contrato (p. ej. Honorarios mensuales) no se usa para deducir etapas. El número de la orden solo se muestra, no se guarda como factura.
+
 ## 2026-12-07 (317)
 - **Etapas por cobrar: una orden o factura de varios salarios cubre varias etapas.** Si el valor del documento (en salarios mínimos del año) es mayor que el de la etapa que nombra, el portal entiende que también cobra las siguientes etapas del contrato, según los salarios de cada etapa en la Forma de pago. Ej.: una orden de 4 salarios con «Contestación» (2) y «Admisión» (2) cubre las dos, y esa orden aparece en «Órdenes sin facturar» para ambas.
 - **Facturas: «Ver» abre una vista previa.** Al abrir una factura que ya existe (tabla, número de factura de la Forma de pago o ficha del proceso) primero se ve la vista previa de solo lectura, con el botón **Modificar factura** para entrar al formulario, además de «Guardar en PDF» y «Cerrar». Una factura nueva se abre directo en el formulario.

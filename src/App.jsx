@@ -491,11 +491,13 @@ export default function App(){
         formaPago={app.activeFormaPago}
         procesos={app.procesos}
         facturas={app.facturas}
+        ordenesCompra={app.ordenesCompra}
         liveMode={app.liveMode}
         onClose={app.closeFormaPagoDrawer}
         onSave={app.saveFormaPago}
         onDelete={app.deleteFormaPago}
         onAbrirFactura={app.abrirFacturaDesdeFormaPago}
+        onAbrirOrden={app.abrirOrdenDesdeFormaPago}
         saving={app.saving}
         canWrite={app.canWrite}
       />

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { procesoForFactura, parseMonto, fmtMonto, normalize, facturaNumero } from '../lib/graph';
+import { procesoForFactura, parseMonto, fmtMonto, normalize, facturaNumero, ordenCompraNumero, facturaForOrdenCompra } from '../lib/graph';
+import { cubreEtapaDeContrato } from '../lib/etapasPorCobrar';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 const LINE_NUMS = [1,2,3,4,5,6];
@@ -44,7 +45,7 @@ function facturaParaPago(facturas, contrato, etapa){
   return (facturas||[]).find(f => f.Contrato && normalize(f.Contrato) === targetContrato && f.EtapaContrato && normalize(f.EtapaContrato) === targetEtapa) || null;
 }
 
-export default function FormaPagoDrawer({ formaPago, procesos, facturas, onClose, onSave, onDelete, onAbrirFactura, liveMode, saving, canWrite = true }){
+export default function FormaPagoDrawer({ formaPago, procesos, facturas, ordenesCompra, onClose, onSave, onDelete, onAbrirFactura, onAbrirOrden, liveMode, saving, canWrite = true }){
   const [form, setForm] = useState(null);
 
   useEffect(() => {
@@ -69,7 +70,24 @@ export default function FormaPagoDrawer({ formaPago, procesos, facturas, onClose
     const yaGuardada = (formaPago[`FacturaPago${n}`] || "").toString().trim();
     if(yaGuardada) return yaGuardada;
     const match = facturaParaPago(facturas, form.Contrato, form[`Pago${n}`]);
-    return match ? facturaNumero(match) : "";
+    if(match) return facturaNumero(match);
+    // 2026-12-07: también se reconoce la factura que cobra esa etapa en sus líneas o por su valor en salarios (varias etapas en una), y la factura que ya tiene la orden de compra de la etapa.
+    const mas = facturaDeEtapa(n);
+    return mas ? facturaNumero(mas) : "";
+  }
+  const mismoContratoFp = c => !!form.Contrato && normalize(c) === normalize(form.Contrato);
+  function ordenesDeEtapa(n){
+    const etapa = form[`Pago${n}`];
+    if(!etapa || /^\s*%/.test(etapa) || !form.Contrato) return [];
+    return (ordenesCompra || []).filter(o => mismoContratoFp(o.Contrato) && cubreEtapaDeContrato(o, etapa, form, parseMonto)).sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+  }
+  function facturaDeEtapa(n){
+    const etapa = form[`Pago${n}`];
+    if(!etapa || /^\s*%/.test(etapa) || !form.Contrato) return null;
+    const directas = (facturas || []).filter(f => mismoContratoFp(f.Contrato) && String(f.EstadoFactura || '').toLowerCase() !== 'anulada' && cubreEtapaDeContrato(f, etapa, form, parseMonto));
+    const deOrdenes = ordenesDeEtapa(n).map(o => facturaForOrdenCompra(facturas || [], o)).filter(Boolean);
+    const todas = [...directas, ...deOrdenes];
+    return todas.sort((a, b) => Number(facturaNumero(b)) - Number(facturaNumero(a)))[0] || null;
   }
 
   function handleSave(){
@@ -146,7 +164,15 @@ export default function FormaPagoDrawer({ formaPago, procesos, facturas, onClose
                             ? (fac && onAbrirFactura
                               ? <button type="button" className="linea-pago-factura-match linea-pago-factura-link" onClick={() => onAbrirFactura(fac.id)} title={'Abrir la factura ' + valor}>{valor}</button>
                               : <span className="linea-pago-factura-match" title={fac ? undefined : 'No encontré esta factura en la lista de Facturas cargada'}>{valor}</span>)
-                            : <span className="linea-pago-factura-sin">—</span>;
+                            : (() => {
+                              // Sin factura todavía: si la etapa ya tiene ORDEN DE COMPRA se muestra su número; cuando llegue la factura, este número se cambia solo por el de la factura.
+                              const orden = ordenesDeEtapa(n)[0];
+                              if(!orden) return <span className="linea-pago-factura-sin">—</span>;
+                              const num = ordenCompraNumero(orden);
+                              return onAbrirOrden
+                                ? <button type="button" className="linea-pago-factura-match linea-pago-factura-link linea-pago-orden" onClick={() => onAbrirOrden(orden.id)} title={'Orden de compra ' + num + ' — todavía sin factura. Clic para abrirla.'}>{num}</button>
+                                : <span className="linea-pago-factura-match linea-pago-orden" title={'Orden de compra ' + num + ' — todavía sin factura'}>{num}</span>;
+                            })();
                         })()}
                       </td>
                       <td className="linea-pago-check">

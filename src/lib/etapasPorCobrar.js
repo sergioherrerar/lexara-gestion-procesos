@@ -146,6 +146,7 @@ export function etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe){
   const etapas = [1, 2, 3, 4, 5, 6].map(n => ({ etapa: String(fp['Pago' + n] || '').trim(), sal: parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0 }))
     .filter(e => e.etapa && !/^s*%/.test(e.etapa) && e.sal > 0 && e.sal <= 50);
   const nombradas = etapasCubiertas(doc);
+  if(!etapas.some(e => nombradas.has(claveEtapa(e.etapa)))) return salida;   // si no nombra ninguna etapa del contrato (p. ej. «Honorarios» mensuales) el valor no dice nada de etapas
   let restante = subtotalDelDoc(doc, parseMonto) / smmlv;
   etapas.filter(e => nombradas.has(claveEtapa(e.etapa))).forEach(e => { restante -= e.sal; });   // lo que ya paga la etapa que el documento nombra
   if(restante < 0.5) return salida;
@@ -155,7 +156,7 @@ export function etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe){
   }
   return salida;
 }
-const cubreEtapaDeContrato = (doc, etapa, fp, parseMonto, smmlvDe) => cubreEtapa(doc, etapa) || etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe).has(claveEtapa(etapa));
+export const cubreEtapaDeContrato = (doc, etapa, fp, parseMonto, smmlvDe) => cubreEtapa(doc, etapa) || etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe).has(claveEtapa(etapa));
 /** Las etapas de las formas de pago que todavía NO se han cobrado: sin número de factura guardado y sin factura ni orden de compra con el mismo contrato y etapa. */
 export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe }){
   const salida = [];
