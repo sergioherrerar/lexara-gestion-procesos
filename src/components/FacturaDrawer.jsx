@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { clienteForFactura, procesoForFactura, facturaNumero, parseMonto, fmtMonto, IVA_RATE_DEFAULT, ETAPA_CONTRATO_OPTIONS, nombreArchivoSeguro, nombrePdfDocumento, aplicarReglaContrato, contratoSinNumeroCorto, mensajeError, subirCopiaPdfSoportes, fechaISODeDocumento } from '../lib/graph';
+import { clienteForFactura, procesoForFactura, facturaNumero, parseMonto, fmtMonto, IVA_RATE_DEFAULT, ETAPA_CONTRATO_OPTIONS, nombreArchivoSeguro, nombrePdfDocumento, aplicarReglaContrato, contratoSinNumeroCorto, mensajeError, subirCopiaPdfSoportes, fechaISODeDocumento, computeFacturaTotals, estadoFacturaBadgeClass } from '../lib/graph';
 import { generarPdfDesdeNodo, generarPdfBytesDesdeNodo, precargarImagen, precalentarLibreriasPdf } from '../lib/generarPdfDocumento';
 import { obtenerQrRedesDataUrl } from '../lib/qr';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -48,8 +48,11 @@ function nombreArchivoFacturaPDF(factura, clientes, procesos){
 export default function FacturaDrawer({ factura, clientes, procesos, liveMode, onClose, onSave, onUpdateCliente, autoPrint, soloCopia, subirCopia = true, alPdfListo, shareUrlSoportes, onAutoPrinted, saving, notify }){
   const [form, setForm] = useState(null);
   const [generandoPdf, setGenerandoPdf] = useState(false);
+  // Una factura que ya existe se abre primero en VISTA PREVIA (2026-12-07, pedido del usuario) y se entra a modificar con el botón «Modificar factura»; una nueva se abre directo en el formulario.
+  const [editando, setEditando] = useState(false);
 
   useEffect(() => {
+    setEditando(!factura || factura.id == null);
     setForm(factura ? aplicarReglaContrato(emptyForm(factura, clientes)) : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [factura]);
@@ -161,7 +164,68 @@ export default function FacturaDrawer({ factura, clientes, procesos, liveMode, o
           autoPrint=true solo se monta el nodo imprimible de abajo (fuera de
           pantalla) para que se pueda generar el PDF, sin que el usuario vea
           nada abrirse. */}
-      {!autoPrint && (
+      {!autoPrint && !editando && (
+        <>
+          <div id="factura-overlay" className="active" onClick={onClose}></div>
+          <div id="factura-drawer" className="active">
+            <div className="drawer-head">
+              <button className="drawer-close" onClick={onClose} aria-label="Cerrar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+              <div className="eyebrow">FACTURA · VISTA PREVIA</div>
+              <h2>{numero ? `No. ${numero}` : 'Factura'}</h2>
+              {form.EstadoFactura && <span className={'badge ' + estadoFacturaBadgeClass(form.EstadoFactura)}>{form.EstadoFactura}</span>}
+            </div>
+            <div className="drawer-body">
+              <div className="field-section">
+                <h4>Datos de la factura</h4>
+                <div className="field-grid">
+                  <div className="field"><label>Cliente</label><div className="field-info" style={{ margin: 0 }}>{linkedCliente?.RazonSocial || '—'}</div></div>
+                  <div className="field"><label>Fecha</label><div className="field-info" style={{ margin: 0 }}>{form.Dia || '—'}/{form.Mes || '—'}/{form.Anio || '—'}</div></div>
+                  <div className="field"><label>Contrato</label><div className="field-info" style={{ margin: 0 }}>{form.Contrato || '—'}</div></div>
+                  <div className="field"><label>Proceso</label><div className="field-info" style={{ margin: 0 }}>{form.Proceso || '—'}</div></div>
+                  <div className="field full" style={{ gridColumn: '1/-1' }}><label>Etapa contrato</label><div className="field-info" style={{ margin: 0 }}>{form.EtapaContrato || '—'}</div></div>
+                  {form.Observacion && <div className="field full" style={{ gridColumn: '1/-1' }}><label>Observación</label><div className="field-info" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{form.Observacion}</div></div>}
+                </div>
+              </div>
+              <div className="field-section">
+                <h4>Detalle</h4>
+                <div className="table-wrap">
+                  <table className="lineas-factura">
+                    <thead><tr><th>Descripción</th><th style={{ textAlign: 'right' }}>Cant.</th><th style={{ textAlign: 'right' }}>Valor unitario</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>
+                    <tbody>
+                      {LINE_NUMS.filter(n => form[`Descripcion${n}`] || form[`Cantidad${n}`] || form[`ValorUnitario${n}`]).map(n => (
+                        <tr key={n}>
+                          <td style={{ whiteSpace: 'pre-wrap' }}>{form[`Descripcion${n}`]}</td>
+                          <td style={{ textAlign: 'right' }}>{form[`Cantidad${n}`]}</td>
+                          <td style={{ textAlign: 'right' }}>{form[`ValorUnitario${n}`] ? fmtMonto(parseMonto(form[`ValorUnitario${n}`])) : ''}</td>
+                          <td style={{ textAlign: 'right' }}>{lineTotal(form, n) ? fmtMonto(lineTotal(form, n)) : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className="field-section">
+                <h4>Totales</h4>
+                {(() => { const t = computeFacturaTotals(factura); return (
+                  <div className="totales-resumen">
+                    <div><span>Subtotal</span><strong>{fmtMonto(t.subtotal)}</strong></div>
+                    <div><span>IVA ({IVA_RATE_DEFAULT}%)</span><strong>{fmtMonto(t.iva)}</strong></div>
+                    <div className="totales-resumen-total"><span>Total</span><strong>{fmtMonto(t.total)}</strong></div>
+                  </div>
+                ); })()}
+              </div>
+            </div>
+            <div className="drawer-foot">
+              <button className="btn-primary" onClick={() => setEditando(true)}>Modificar factura</button>
+              <button className="btn-secondary" onClick={guardarComoPdf} disabled={generandoPdf}>{generandoPdf ? 'Generando PDF…' : 'Guardar en PDF'}</button>
+              <button className="btn-secondary" onClick={onClose}>Cerrar</button>
+            </div>
+          </div>
+        </>
+      )}
+      {!autoPrint && editando && (
       <>
       <div id="factura-overlay" className="active" onClick={onClose}></div>
       <div id="factura-drawer" className="active">

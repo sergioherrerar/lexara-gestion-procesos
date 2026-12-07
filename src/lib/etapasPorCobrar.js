@@ -122,8 +122,42 @@ export function detectarPoderEnCorreos(correos, proceso, procesosDeCorreo){
 export const CONTRATOS_MENSUALES = ['GJU-31-03-2025-431'];
 export const esContratoMensual = contrato => CONTRATOS_MENSUALES.some(c => norm(c) === norm(contrato));
 const mismoContrato = (a, b) => !!norm(a) && norm(a) === norm(b);
+
+// Cobro de VARIAS etapas por el valor (2026-12-07, pedido del usuario): si el documento vale más salarios que la etapa que dice cobrar, lo más probable es que cobre también las siguientes etapas del contrato.
+// Ej.: Aliansalud 2021-01428 = contestación 2 salarios + admisión 2 + sentencia 3; la orden OC-2022-0015 ($4.000.000 = 4 salarios de 2022) llevaba «Contestación» pero cobra contestación Y admisión.
+const SALARIOS_MINIMOS = { 2013: 589500, 2014: 616000, 2015: 644350, 2016: 689455, 2017: 737717, 2018: 781242, 2019: 828116, 2020: 877803, 2021: 908526, 2022: 1000000, 2023: 1160000, 2024: 1300000, 2025: 1423500, 2026: 1750905 };
+const anioDelDoc = doc => { const m = /(\d{4})/.exec(String(doc.Fecha || doc.Anio || '')); let a = m ? +m[1] : +doc.Anio || 0; if(a && a < 1990) a += 100; return a; };   // las órdenes mal fechadas (1923/1924…) se corrigen sumando 100
+const subtotalDelDoc = (doc, parseMonto) => {
+  const pm = parseMonto || (v => Number(String(v || '').replace(/\./g, '').replace(',', '.')) || 0);
+  const guardado = pm(doc.Subtotal);
+  if(guardado > 0) return guardado;
+  return [1, 2, 3, 4, 5, 6].reduce((t, n) => { const x = pm(doc['Total' + n]); return t + (x > 0 ? x : pm(doc['Cantidad' + n]) * pm(doc['ValorUnitario' + n])); }, 0);
+};
+/**
+ * Etapas EXTRA que cobra un documento por su valor. Toma el subtotal, lo pasa a salarios mínimos del año del documento y, si sobra después de la etapa que ya dice cobrar,
+ * va cubriendo las siguientes etapas del contrato (en el orden de la forma de pago) mientras alcancen los salarios. → Set de claves de etapa (sin las que el documento ya nombra).
+ */
+export function etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe){
+  const salida = new Set();
+  if(!doc || !fp) return salida;
+  const anio = anioDelDoc(doc);
+  const smmlv = (smmlvDe && smmlvDe(anio)) || SALARIOS_MINIMOS[anio] || 0;
+  if(!smmlv) return salida;
+  const etapas = [1, 2, 3, 4, 5, 6].map(n => ({ etapa: String(fp['Pago' + n] || '').trim(), sal: parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0 }))
+    .filter(e => e.etapa && !/^s*%/.test(e.etapa) && e.sal > 0 && e.sal <= 50);
+  const nombradas = etapasCubiertas(doc);
+  let restante = subtotalDelDoc(doc, parseMonto) / smmlv;
+  etapas.filter(e => nombradas.has(claveEtapa(e.etapa))).forEach(e => { restante -= e.sal; });   // lo que ya paga la etapa que el documento nombra
+  if(restante < 0.5) return salida;
+  for(const e of etapas){
+    if(nombradas.has(claveEtapa(e.etapa)) || salida.has(claveEtapa(e.etapa))) continue;
+    if(restante + 0.05 >= e.sal){ salida.add(claveEtapa(e.etapa)); restante -= e.sal; }
+  }
+  return salida;
+}
+const cubreEtapaDeContrato = (doc, etapa, fp, parseMonto, smmlvDe) => cubreEtapa(doc, etapa) || etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe).has(claveEtapa(etapa));
 /** Las etapas de las formas de pago que todavía NO se han cobrado: sin número de factura guardado y sin factura ni orden de compra con el mismo contrato y etapa. */
-export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto }){
+export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe }){
   const salida = [];
   (formasPago || []).forEach(fp => {
     if(esContratoMensual(fp.Contrato)) return;   // sus etapas van incluidas en la mensualidad
@@ -132,8 +166,8 @@ export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos,
       const etapa = String(fp['Pago' + n] || '').trim();
       if(!etapa) return;
       if(String(fp['FacturaPago' + n] || '').trim()) return;
-      const cobrada = (facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapa(f, etapa))
-        || (ordenesCompra || []).some(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapa(o, etapa));
+      const cobrada = (facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapaDeContrato(f, etapa, fp, parseMonto, smmlvDe))
+        || (ordenesCompra || []).some(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto, smmlvDe));
       if(cobrada) return;
       const valor = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
       // Cuota de éxito («% Por Sentencia»…): el valor es un porcentaje, no salarios mínimos: no se suma como salarios.
@@ -190,7 +224,7 @@ export function smmlvDelAnio(parametros, anio){
  * Etapas que ya tienen ORDEN DE COMPRA pero todavía NO factura (2026-12-01): es plata ya autorizada que falta facturar. Mismas reglas de coincidencia que etapasSinCobrar (mismo contrato y etapa).
  * → [{ clave, fp, n, etapa, salarios, proceso, orden }] (orden = la más reciente de esa etapa).
  */
-export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto }){
+export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe }){
   const salida = [];
   (formasPago || []).forEach(fp => {
     if(esContratoMensual(fp.Contrato)) return;
@@ -199,8 +233,8 @@ export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, 
       const etapa = String(fp['Pago' + n] || '').trim();
       if(!etapa) return;
       if(String(fp['FacturaPago' + n] || '').trim()) return;
-      if((facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapa(f, etapa))) return;
-      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapa(o, etapa));
+      if((facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapaDeContrato(f, etapa, fp, parseMonto, smmlvDe))) return;
+      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto, smmlvDe));
       if(!ordenes.length) return;
       const orden = ordenes.slice().sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))[0];
       const salarios = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;

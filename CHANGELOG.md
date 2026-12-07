@@ -2,6 +2,10 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-07 (317)
+- **Etapas por cobrar: una orden o factura de varios salarios cubre varias etapas.** Si el valor del documento (en salarios mínimos del año) es mayor que el de la etapa que nombra, el portal entiende que también cobra las siguientes etapas del contrato, según los salarios de cada etapa en la Forma de pago. Ej.: una orden de 4 salarios con «Contestación» (2) y «Admisión» (2) cubre las dos, y esa orden aparece en «Órdenes sin facturar» para ambas.
+- **Facturas: «Ver» abre una vista previa.** Al abrir una factura que ya existe (tabla, número de factura de la Forma de pago o ficha del proceso) primero se ve la vista previa de solo lectura, con el botón **Modificar factura** para entrar al formulario, además de «Guardar en PDF» y «Cerrar». Una factura nueva se abre directo en el formulario.
+
 ## 2026-12-07 (316)
 - **Procesos judiciales: el buscador encuentra cualquier número y el contrato.** Ahora busca, a la vez, en el número corto, el No. completo, **todos los números del Histórico** (y los números cortos que salen de cada número largo), el **No. de contrato**, el Cliente, el Apoderado y el Despacho. Los números se comparan sin guiones ni espacios y también por el corto escrito de cualquier forma («2021-1428» encuentra 2021-01428; el número largo de 23 dígitos, con o sin guiones, encuentra el proceso aunque sea del histórico). Los contratos se buscan por palabras, sin tildes ni mayúsculas y sin importar el orden («pro 26 julio 2024-127» encuentra «Pro 26 Julio de 2024-127»). Mientras haya texto en el buscador se busca en **todos** los procesos —de cualquier Entidad, vigentes y terminados—, aunque haya un chip de Entidad o «Ver terminados» activo (antes daba «No se encontraron procesos» sin explicar por qué); arriba se avisa que se está buscando en todos. Probado en el demo.
 
