@@ -14,6 +14,7 @@ import { generarFichaProcesoPDF } from '../lib/informeProceso';
 import { generarImpulsoProcesalWord, enviarBorradorImpulsoProcesalGraph, abrirCorreoImpulsoProcesal } from '../lib/formatoImpulsoProcesal';
 import { ResumenAudienciasTerminos } from './AudienciasTerminosTab';
 import { prepararConsulta, procesoCoincide } from '../lib/busquedaProcesos';
+import TableScrollWrap from './TableScrollWrap';
 
 // La Entidad se compara sin mayúsculas, tildes ni espacios de más: «Particulares» y «PARTICULARES» son la misma (2026-12-01).
 const claveEntidad = e => String(e || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
@@ -239,7 +240,8 @@ export default function ProcesosView({ procesos, currentFilter, setFilter, searc
         </div>
       </div>
       <ResumenAudienciasTerminos audiencias={audiencias} terminos={terminos} procesos={procesos} />
-      <div className="table-wrap">
+      {/* Encabezado fijo y barra de desplazamiento también arriba, igual que Tutelas (2026-12-07, pedido del usuario). */}
+      <TableScrollWrap>
         <table>
           <thead>
             <tr>
@@ -309,7 +311,7 @@ export default function ProcesosView({ procesos, currentFilter, setFilter, searc
             )}
           </tbody>
         </table>
-      </div>
+      </TableScrollWrap>
     </div>
   );
 }

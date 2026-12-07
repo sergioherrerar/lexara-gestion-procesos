@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-07 (319)
+- **Procesos judiciales: los títulos de la tabla quedan inmovilizados.** Igual que en Tutelas: al bajar por la lista la fila de títulos (con sus menús de ordenar y filtrar) se queda arriba, y la barra de desplazamiento horizontal aparece también arriba de la tabla, sincronizada con la de abajo. La tabla se desplaza dentro de su propio marco (70 % del alto de la pantalla), así los chips y filtros de arriba siempre están a la vista.
+
 ## 2026-12-07 (318)
 - **Forma de pago: la columna «Factura» muestra la orden de compra mientras no haya factura.** Si la etapa de un pago ya tiene orden de compra pero todavía no factura, aparece el número de la orden (por ejemplo OC-2026-0269) y al presionarlo se abre la orden. Cuando se detecta la factura, el número de la orden se cambia solo por el de la factura (también si la orden ya trae su factura asociada). La factura se reconoce por contrato y etapa, por la etapa nombrada en sus líneas o por su valor en salarios; las anuladas no cuentan, y una factura que no nombra ninguna etapa del contrato (p. ej. Honorarios mensuales) no se usa para deducir etapas. El número de la orden solo se muestra, no se guarda como factura.
 
