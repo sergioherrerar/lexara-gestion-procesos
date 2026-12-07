@@ -1079,6 +1079,34 @@
         }
       },
       "hora": "11:00 a. m."
+    },
+    {
+      "fecha": "2026-12-01",
+      "redes": [
+        "instagram",
+        "tiktok"
+      ],
+      "titulo": "CONTRATAR PARA DICIEMBRE: EL CONTRATO A TÉRMINO FIJO EN POCAS LÍNEAS",
+      "copy": "",
+      "vistas": {},
+      "urls": {
+        "instagram": "https://www.instagram.com/reel/DgadEy2B2k1/",
+        "tiktok": "https://www.tiktok.com/@lexara.abogados/video/7714380630779366674"
+      },
+      "hora": "11:53 a. m."
+    },
+    {
+      "fecha": "2026-12-07",
+      "redes": [
+        "tiktok"
+      ],
+      "titulo": "¿Sabes cuáles son las obligaciones laborales que tienen las empresas en diciembre? (Café Laboral No. 33)",
+      "copy": "",
+      "vistas": {},
+      "urls": {
+        "tiktok": "https://www.tiktok.com/@lexara.abogados/video/7716530689818103058"
+      },
+      "hora": "7:00 a. m."
     }
   ],
   "bustralPanel": {
@@ -1207,7 +1235,9 @@
       "estado": "guion_aprobado",
       "destino": "Otro",
       "tieneVideo": false,
-      "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral."
+      "copy": "Guion aprobado en Bustral, por grabar. Esta lectura del calendario solo trae el título y la fecha; el guion completo está en Bustral.",
+      "piezaUrl": "https://www.instagram.com/reel/DgadEy2B2k1/",
+      "publicadaComo": "2026-12-01"
     },
     {
       "fecha": "2026-12-04",
@@ -1384,7 +1414,7 @@
     "nota": "Vistas, me gusta y comentarios por publicación leídos de las páginas públicas: YouTube (vistas y me gusta), Instagram (me gusta y comentarios) y TikTok (vistas del perfil). Instagram y Facebook no entregan vistas por publicación; TikTok y Facebook no entregan me gusta por publicación sin sesión."
   },
   "sincronizado": {
-    "fecha": "2026-11-27",
+    "fecha": "2026-12-07",
     "nota": "Piezas publicadas recalculadas desde las publicaciones reales de YouTube, Instagram y TikTok (fechas de Instagram y TikTok en hora de Colombia). Herramienta: herramientas/redes/sincronizar-redes.cjs"
   }
 }

@@ -1,7 +1,37 @@
 {
-  "leido": "2026-11-27",
+  "leido": "2026-12-07",
   "fuente": "Páginas públicas de YouTube (lista abierta del canal: vistas y me gusta), Instagram (me gusta y comentarios que muestra cada reel; los más recientes no muestran conteo) y TikTok (vistas del perfil; la fecha sale del propio video). Facebook y LinkedIn no se pueden leer sin sesión. Desde el 5 de agosto de 2026.",
   "publicaciones": [
+    {
+      "red": "tiktok",
+      "tipo": "video",
+      "fecha": "2026-12-07",
+      "titulo": "¿Sabes cuáles son las obligaciones laborales que tienen las empresas en diciembre? (Café Laboral No. 33)",
+      "url": "https://www.tiktok.com/@lexara.abogados/video/7716530689818103058",
+      "vistas": null,
+      "meGusta": null,
+      "comentarios": null
+    },
+    {
+      "red": "instagram",
+      "tipo": "reel",
+      "fecha": "2026-12-01",
+      "titulo": "CONTRATAR PARA DICIEMBRE: EL CONTRATO A TÉRMINO FIJO EN POCAS LÍNEAS",
+      "url": "https://www.instagram.com/reel/DgadEy2B2k1/",
+      "vistas": null,
+      "meGusta": null,
+      "comentarios": null
+    },
+    {
+      "red": "tiktok",
+      "tipo": "video",
+      "fecha": "2026-12-01",
+      "titulo": "CONTRATAR PARA DICIEMBRE: EL CONTRATO A TÉRMINO FIJO EN POCAS LÍNEAS",
+      "url": "https://www.tiktok.com/@lexara.abogados/video/7714380630779366674",
+      "vistas": null,
+      "meGusta": null,
+      "comentarios": null
+    },
     {
       "red": "instagram",
       "tipo": "reel",

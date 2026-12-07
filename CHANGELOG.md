@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-07 (315)
+- **Informe de Redes sociales: actualización de publicaciones (7 de diciembre).** Se agregaron las publicaciones que el portal no tenía: el **reel de Instagram y el video de TikTok del 1 de diciembre** («Contratar para diciembre: el contrato a término fijo en pocas líneas», ya enlazado con la pieza programada de Bustral del 1 de diciembre, que pasa a publicada) y el **video de TikTok de hoy, 7 de diciembre** (obligaciones laborales de las empresas en diciembre, Café Laboral). Vistas, me gusta y comentarios de estas tres quedan vacíos (Instagram y TikTok no los entregan sin sesión). Las publicaciones de hoy en Instagram (programadas: «Vacaciones colectivas…» y «Feliz noche de velitas») aún no aparecían en el perfil: se agregan cuando se tengan sus enlaces.
+
 ## 2026-12-05 (314)
 - **Forma de pago: el número de factura de cada pago ahora se abre con un clic.** En la ficha de la forma de pago, el número verde de la columna «Factura» (por ejemplo 727 o 791) es un enlace: al presionarlo se abre esa factura (la forma de pago se cierra y, al cerrar la factura, se vuelve al proceso si venía de allí). Si la factura no está en la lista cargada, el número queda como texto con una nota. Quienes no pueden editar también pueden abrirla. Probado en el demo.
 
