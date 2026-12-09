@@ -22,7 +22,7 @@ const salariosOk = x => (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0);
 export async function generarExcelEtapas(nombreArchivo, { pendientes, resultados, validaciones, sinFacturar, etiquetaEtapa, claveValidacion, numeroOrden, fechaOrden, pedidas }){
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
-  const ESTADO = { pasada: 'Ya pasó', 'sin-evidencia': 'Sin evidencia todavía', manual: 'A revisar a mano', 'sin-proceso': 'Sin proceso con ese contrato' };
+  const ESTADO = { pasada: 'Ya pasó', 'sin-evidencia': 'Sin evidencia todavía', manual: 'A revisar a mano', 'en-espera': 'En espera (con observación)', 'sin-proceso': 'Sin proceso con ese contrato' };
   const r = k => (resultados && resultados[k]) || null;
 
   // ---- Resumen por cliente

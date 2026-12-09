@@ -2,6 +2,11 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-09 (320)
+- **Etapas por cobrar: observación y estado por etapa.** Cada fila tiene el botón **Observación / estado**: se escribe una nota y se elige entre **dejar pendiente hasta que efectivamente pase** (la etapa queda «En espera» aunque el Histórico o la Rama digan que ya pasó), **No aplica** (no se va a cobrar; deja de contarse y de avisar en la campana) o solo la nota. Hay filtros nuevos «En espera (con nota)» y «No aplica», y quedan guardados para todo el equipo por contrato y etapa. Al pasar de verdad, se quita la observación y la etapa vuelve a evaluarse sola.
+- **Etapas por cobrar: marcar el proceso como terminado.** Botón **Marcar terminado** / **Reabrir proceso** (con confirmación) que cambia el Estado V/T del proceso en SharePoint. Los procesos terminados siguen apareciendo (pueden tener etapas por cobrar) y llevan la etiqueta «Proceso terminado · carpeta en Procesos terminados»; hay una casilla para ocultarlos.
+- **Links de carpetas: también se buscan en «Procesos terminados».** El buscador de links («Vincular links», «Actualizar todos los links», buscar carpeta, último Word, contrato) ahora entra a la carpeta «Procesos terminados» de cada entidad, donde se mueven los procesos que terminan; ya no quedan sin carpeta, y al crear un proceso no se duplica una carpeta que ya está ahí.
+
 ## 2026-12-07 (319)
 - **Procesos judiciales: los títulos de la tabla quedan inmovilizados.** Igual que en Tutelas: al bajar por la lista la fila de títulos (con sus menús de ordenar y filtrar) se queda arriba, y la barra de desplazamiento horizontal aparece también arriba de la tabla, sincronizada con la de abajo. La tabla se desplaza dentro de su propio marco (70 % del alto de la pantalla), así los chips y filtros de arriba siempre están a la vista.
 

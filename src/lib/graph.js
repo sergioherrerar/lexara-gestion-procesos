@@ -4246,6 +4246,12 @@ export async function buscarCarpetaDelProceso(config, rutasEntidad, proceso){
     let candidatas = [];
     if(profundidad === 1){
       candidatas = nivel1.map(f => ({ ...f, coincidencias: coincidenciasEnNombre(f.name, numeros) }));
+      // Cuando un proceso termina, su carpeta se mueve a «Procesos terminados» dentro de la carpeta de la entidad (p. ej. …/Grupo Colmedica/Aliansalud/Procesos terminados/2020-00044) (2026-12-09, pedido del usuario):
+      // también se buscan ahí, para que el buscador de links y «Actualizar todos los links» encuentren esas carpetas y no dejen el link roto.
+      for(const t of nivel1.filter(f => /^(procesos )?terminados?$/.test(normalize(f.name)))){
+        const dentro = await listarSubcarpetas(driveId, `${ruta}/${t.name}`);
+        dentro.forEach(f => candidatas.push({ ...f, coincidencias: coincidenciasEnNombre(f.name, numeros), enTerminados: true }));
+      }
     } else {
       // profundidad 2: nivel1 son carpetas de Cliente, hay que bajar una vez más.
       for(const carpetaCliente of nivel1){

@@ -253,13 +253,15 @@ const diasDesdeISO = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); 
  *  · «Orden sin facturar»: órdenes de compra que llevan más de 20 días sin factura → para Administración (responsable «Soporte»).
  * pendientes = etapasSinCobrar(...); sinFacturar = etapasConOrdenSinFactura(...); cache = lo guardado de la última revisión; validaciones = las certificaciones del abogado.
  */
-export function filasDeCobros({ cache, validaciones, pendientes, sinFacturar, claveValidacion, etiquetaEtapa, fechaOrden, hoyISO }){
+export function filasDeCobros({ cache, validaciones, observaciones, pendientes, sinFacturar, claveValidacion, etiquetaEtapa, fechaOrden, hoyISO }){
   const filas = [];
   (pendientes || []).forEach(x => {
     if(!x.proceso) return;
     const e = cache && cache.procesos && cache.procesos[String(x.proceso.id)] && cache.procesos[String(x.proceso.id)].etapas[x.clave];
     if(!e || e.etapa !== x.etapa || !e.res || e.res.estado !== 'pasada') return;
     if(validaciones && validaciones[claveValidacion(x.fp.Contrato, x.etapa)]) return;
+    const ob = observaciones && observaciones[claveValidacion(x.fp.Contrato, x.etapa)];
+    if(ob && (ob.enEspera || ob.noAplica)) return;   // se dejó pendiente con una observación: no avisa hasta que se quite
     const fe = (e.res.evidencia && e.res.evidencia.fecha) || '';
     const d = diasDesdeISO(fe);
     filas.push({

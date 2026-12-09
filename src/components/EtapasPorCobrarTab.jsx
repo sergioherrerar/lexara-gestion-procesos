@@ -18,6 +18,7 @@ import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMen
 const dma = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
 const CLAVE_SMMLV = 'lexara-smmlv';
 // Accesos rápidos a la pieza del proceso (2026-12-01, pedido del usuario): la carpeta del proceso en SharePoint y, si es de lo contencioso administrativo, el expediente digital en SAMAI.
+const procesoTerminado = p => /termin/i.test(String((p && p.EstadoVT) || '').replace(/<[^>]*>/g, ''));
 function EnlacesProceso({ proceso }){
   if(!proceso) return null;
   const lc = proceso.LinkCarpeta;
@@ -32,7 +33,7 @@ function EnlacesProceso({ proceso }){
   );
 }
 
-export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente }){
+export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente, onCambiarEstadoProceso }){
   const admin = modo === 'administracion';
   // Las órdenes de compra ANULADAS no cuentan (ni como cobradas ni como «con orden, sin factura»); de las vigentes se muestra cuándo se pidió el correo de solicitud.
   const { estado: estadoOrdenes } = useOrdenesEstado();
@@ -52,6 +53,11 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const autoHecha = useRef(false);
   const [validaciones, setValidaciones] = useState({});   // clave contrato+etapa -> certificación del abogado
   const [validando, setValidando] = useState(null);   // fila que se está validando
+  // Observaciones por etapa (2026-12-09, pedido del usuario): hay procesos cuyo Histórico menciona una etapa que en realidad NO ha pasado. Con una observación + «dejar pendiente», la etapa queda EN ESPERA (no sale como «ya pasó»
+  // ni en la campana) hasta que alguien la quite porque efectivamente pasó. Se guarda para todo el equipo por contrato + etapa (observaciones-etapas.json).
+  const [observaciones, setObservaciones] = useState({});   // claveValidacion -> { texto, enEspera, por, fecha }
+  const [editandoObs, setEditandoObs] = useState(null);   // { clave, texto, enEspera }
+  const [guardandoObs, setGuardandoObs] = useState(false);
   useEffect(() => { if(liveMode){ listarValidacionesCobro(config).then(setValidaciones).catch(e => console.error(e)); } }, [liveMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   const url = config?.RAMA_JUDICIAL_URL;
 
@@ -70,7 +76,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       const pedidas = new Set(pendientes.filter(x => x.proceso && (pendientesDelPortal || []).some(q => q.Pendiente === 'Solicitar orden de compra del proceso ' + (x.proceso.Radicado || '') + ' por la etapa ' + etiquetaEtapa(x.etapa))).map(x => x.clave));
       const d = new Date();
       await generarExcelEtapas('Etapas por cobrar ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), {
-        pendientes, resultados, validaciones, sinFacturar, etiquetaEtapa, claveValidacion: claveValidacionCobro, numeroOrden: ordenCompraNumero,
+        pendientes, resultados: resultadosEf, observaciones, validaciones, sinFacturar, etiquetaEtapa, claveValidacion: claveValidacionCobro, numeroOrden: ordenCompraNumero,
         fechaOrden: x => fechaFromPartes(x.orden.Dia, x.orden.Mes, x.orden.Anio), pedidas,
       });
       notify?.('Excel de Etapas por cobrar generado: resumen por cliente, etapas por cobrar y órdenes sin facturar.', 'success');
@@ -182,8 +188,8 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   useEffect(() => {
     if(!liveMode){ setCache(null); return undefined; }
     let vivo = true;
-    Promise.all([leerArchivoCobros(config, 'revision-etapas.json').catch(() => null), leerArchivoCobros(config, 'parametros.json').catch(() => null)])
-      .then(([c, p]) => { if(!vivo) return; setCache(c && c.procesos ? c : null); setParametros(p && typeof p === 'object' ? p : {}); });
+    Promise.all([leerArchivoCobros(config, 'revision-etapas.json').catch(() => null), leerArchivoCobros(config, 'parametros.json').catch(() => null), leerArchivoCobros(config, 'observaciones-etapas.json').catch(() => null)])
+      .then(([c, p, o]) => { if(!vivo) return; setCache(c && c.procesos ? c : null); setParametros(p && typeof p === 'object' ? p : {}); setObservaciones(o && typeof o === 'object' && !Array.isArray(o) ? o : {}); });
     return () => { vivo = false; };
   }, [liveMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -217,17 +223,58 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
     }
   }
 
+  async function guardarObservacion(x, { texto, modo }){
+    const enEspera = modo === 'espera', noAplica = modo === 'noaplica';
+    const k = claveValidacionCobro(x.fp.Contrato, x.etapa);
+    const limpio = String(texto || '').trim();
+    const aplicar = base => { const n = { ...base }; if(!limpio && !enEspera && !noAplica) delete n[k]; else n[k] = { texto: limpio, enEspera, noAplica, por: miNombre || '', fecha: new Date().toISOString().slice(0, 10) }; return n; };
+    setGuardandoObs(true);
+    try{
+      let siguiente;
+      if(liveMode){
+        // se vuelve a leer el archivo para no pisar lo que otra persona guardó mientras tanto
+        const actual = await leerArchivoCobros(config, 'observaciones-etapas.json').catch(() => null);
+        siguiente = aplicar(actual && typeof actual === 'object' && !Array.isArray(actual) ? actual : observaciones);
+        await guardarArchivoCobros(config, 'observaciones-etapas.json', siguiente);
+      }else siguiente = aplicar(observaciones);
+      setObservaciones(siguiente); setEditandoObs(null);
+      notify?.(!limpio && !enEspera && !noAplica ? 'Observación quitada: la etapa vuelve a evaluarse con el Histórico y la Rama.' : (noAplica ? 'Etapa «' + etiquetaEtapa(x.etapa) + '» marcada «No aplica»: ya no se cuenta como por cobrar.' : enEspera ? 'Etapa «' + etiquetaEtapa(x.etapa) + '» en espera: no saldrá como «ya pasó» hasta que quites la observación.' : 'Observación guardada.'), 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo guardar la observación: ' + mensajeError(err), 'error'); }
+    finally{ setGuardandoObs(false); }
+  }
+  // Resultado efectivo: una etapa con observación «dejar pendiente» pasa a «en espera» aunque el Histórico o la Rama digan que ya pasó.
+  const resultadosEf = useMemo(() => {
+    if(!resultados) return resultados;
+    const r = { ...resultados };
+    pendientes.forEach(x => { const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; if(o && o.noAplica) r[x.clave] = { ...(r[x.clave] || {}), estado: 'no-aplica', antes: (r[x.clave] || {}).estado }; else if(o && o.enEspera && r[x.clave]) r[x.clave] = { ...r[x.clave], estado: 'en-espera', antes: r[x.clave].estado }; });
+    return r;
+  }, [resultados, observaciones, pendientes]);
+
+  const [ocultarTerminados, setOcultarTerminados] = useState(false);
+  const [confirmandoTerm, setConfirmandoTerm] = useState(null);   // id del proceso al que se le pide confirmar el cambio de estado
+  const [cambiandoEstado, setCambiandoEstado] = useState(false);
+  async function cambiarEstadoProceso(proceso, nuevo){
+    if(!onCambiarEstadoProceso) return;
+    setCambiandoEstado(true);
+    try{ await onCambiarEstadoProceso(proceso.id, nuevo); }catch(e){ /* el aviso ya lo muestra quien guarda */ }
+    finally{ setCambiandoEstado(false); setConfirmandoTerm(null); }
+  }
+  const esNoAplica = x => !!(observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {}).noAplica;
+  const activas = pendientes.filter(x => !esNoAplica(x) && !(ocultarTerminados && procesoTerminado(x.proceso)));   // las «No aplica» y (si se pidió) las de procesos terminados no se cuentan
   const filas = pendientes.filter(x => {
-    const r = resultados ? resultados[x.clave] : null;
+    const r = resultadosEf ? resultadosEf[x.clave] : null;
+    if(filtro === 'noaplica') return r ? r.estado === 'no-aplica' : esNoAplica(x);
+    if(esNoAplica(x) || (ocultarTerminados && procesoTerminado(x.proceso))) return false;
     if(filtro === 'todas') return true;
     if(!r) return false;
     if(filtro === 'pasadas') return r.estado === 'pasada';
     if(filtro === 'sin') return r.estado === 'sin-evidencia';
+    if(filtro === 'espera') return r.estado === 'en-espera';
     if(filtro === 'manual') return r.estado === 'manual' || r.estado === 'sin-proceso';
     return true;
   });
-  const cuenta = k => (resultados ? Object.values(resultados).filter(r => k === 'manual' ? (r.estado === 'manual' || r.estado === 'sin-proceso') : r.estado === k).length : 0);
-  const CHIPS = [['pasadas', 'Ya pasaron (por cobrar)', 'pasada'], ['sin', 'Sin evidencia todavía', 'sin-evidencia'], ['manual', 'Para revisar a mano', 'manual'], ['todas', 'Todas', null]];
+  const cuenta = k => (resultadosEf ? pendientes.filter(x => { const r = resultadosEf[x.clave]; if(!r) return false; if(k === 'no-aplica') return r.estado === 'no-aplica'; if(esNoAplica(x) || (ocultarTerminados && procesoTerminado(x.proceso))) return false; return k === 'manual' ? (r.estado === 'manual' || r.estado === 'sin-proceso') : r.estado === k; }).length : 0);
+  const CHIPS = [['pasadas', 'Ya pasaron (por cobrar)', 'pasada'], ['sin', 'Sin evidencia todavía', 'sin-evidencia'], ['espera', 'En espera (con nota)', 'en-espera'], ['manual', 'Para revisar a mano', 'manual'], ['noaplica', 'No aplica', 'no-aplica'], ['todas', 'Todas', null]];
 
   if(vistaCobro === 'sinFacturar'){
     const dias = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
@@ -290,17 +337,17 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       )}
       {resultados && (() => {
         const dias = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3]).getTime()) / 86400000) : null; };
-        const pasadas = pendientes.filter(x => (resultados[x.clave] || {}).estado === 'pasada');
+        const pasadas = activas.filter(x => (resultadosEf[x.clave] || {}).estado === 'pasada');
         // Salarios mínimos pendientes (cantidades, NO pesos): los procesos largos se cobran en años distintos, así que convertir a pesos con el salario de hoy sería engañoso. Un número mayor de 500 es un dato mal escrito
         // (pesos en vez de salarios) y no se suma.
         const salarios = lista => lista.reduce((s, x) => s + (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0), 0);
         const fmtSal = n => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
-        const antig = pasadas.map(x => dias(((resultados[x.clave] || {}).evidencia || {}).fecha)).filter(d => d != null).sort((a, b) => b - a)[0];
+        const antig = pasadas.map(x => dias(((resultadosEf[x.clave] || {}).evidencia || {}).fecha)).filter(d => d != null).sort((a, b) => b - a)[0];
         const sospechosas = pendientes.filter(x => x.salarios > 500).length;
         return (
           <div className="cob-tarjetas" aria-label="Resumen de las etapas por cobrar">
             <div className="cob-tarjeta"><strong>{fmtSal(salarios(pasadas))}</strong><span>salarios mínimos de etapas que ya pasaron y no están cobradas</span><em>{pasadas.length} {pasadas.length === 1 ? 'etapa' : 'etapas'}</em></div>
-            <div className="cob-tarjeta"><strong>{fmtSal(salarios(pendientes))}</strong><span>salarios mínimos en total sin factura ni orden de compra</span><em>{pendientes.length} {pendientes.length === 1 ? 'etapa' : 'etapas'}</em></div>
+            <div className="cob-tarjeta"><strong>{fmtSal(salarios(activas))}</strong><span>salarios mínimos en total sin factura ni orden de compra</span><em>{activas.length} {activas.length === 1 ? 'etapa' : 'etapas'}</em></div>
             <div className={'cob-tarjeta' + (antig > 90 ? ' cob-tarjeta--rojo' : antig > 30 ? ' cob-tarjeta--amarillo' : '')}><strong>{antig == null ? '—' : antig + ' d'}</strong><span>la etapa por cobrar más antigua (desde que pasó)</span></div>
             {sospechosas > 0 && <p className="rama-res-suave" style={{ margin: 0 }}>{sospechosas} {sospechosas === 1 ? 'etapa tiene' : 'etapas tienen'} un valor de más de 500 «salarios» (parece pesos): no se sumó.</p>}
           </div>
@@ -309,16 +356,21 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       {resultados && (
         <>
           <div className="rama-chips" role="group" aria-label="Filtrar las etapas" style={{ margin: '12px 0 8px' }}>
-            {CHIPS.map(([id, nombre, k]) => <button key={id} type="button" className={'rama-chip' + (filtro === id ? ' activo' : '')} aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{nombre} <span>{k ? cuenta(k) : pendientes.length}</span></button>)}
+            {CHIPS.map(([id, nombre, k]) => <button key={id} type="button" className={'rama-chip' + (filtro === id ? ' activo' : '')} aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{nombre} <span>{k ? cuenta(k) : activas.length}</span></button>)}
+            {pendientes.some(x => procesoTerminado(x.proceso)) && <label className="rama-res-suave" style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 8 }} title="Los procesos terminados pueden tener etapas por cobrar (p. ej. una sentencia que ya salió y no se ha facturado): por eso se muestran, a menos que marques esto"><input type="checkbox" checked={ocultarTerminados} onChange={e => setOcultarTerminados(e.target.checked)} /> Ocultar procesos terminados</label>}
           </div>
           {filas.length === 0 ? <div className="empty-state empty-state-compact">No hay etapas en esta vista.</div> : (
             <div className="table-wrap"><table className="rama-tabla"><thead><tr><th>Proceso</th><th>Contrato</th><th>Etapa</th><th className="rama-num">Salarios</th><th>Qué se encontró</th><th></th></tr></thead>
               <tbody>{filas.map(x => {
-                const r = resultados[x.clave] || {};
+                const r = resultadosEf[x.clave] || {};
+                const kObs = claveValidacionCobro(x.fp.Contrato, x.etapa);
+                const obs = observaciones[kObs];
+                const editando = editandoObs && editandoObs.clave === kObs ? editandoObs : null;
+                const modoDe = o => (o ? (o.noAplica ? 'noaplica' : o.enEspera ? 'espera' : 'nota') : 'espera');
                 return (
                   <tr key={x.clave} className={r.estado === 'pasada' ? 'rama-importante' : ''}>
                     <td>{x.proceso
-                      ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} /></>
+                      ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} />{procesoTerminado(x.proceso) && <div style={{ marginTop: 4 }}><span className="badge badge-gris" title="Este proceso ya terminó: su carpeta está (o debe estar) en «Procesos terminados» de su entidad. El link a la carpeta sigue funcionando aunque se mueva.">Proceso terminado · carpeta en «Procesos terminados»</span></div>}</>
                       : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
                     <td className="rama-nota">{(() => {
                       const link = x.proceso && x.proceso.LinkContrato ? (typeof x.proceso.LinkContrato === 'object' ? (x.proceso.LinkContrato.Url || '') : String(x.proceso.LinkContrato)) : '';
@@ -330,11 +382,25 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                     <td><button type="button" className="celda-enlace" onClick={() => onAbrirFormaPago?.(x.fp.id)} title="Abrir la forma de pago de este contrato (etapas, valores y facturas)"><strong>{etiquetaEtapa(x.etapa)}</strong></button>{x.cumplidaMarcada && <><br /><span className="badge badge-verde">ya marcada «cumplida»</span></>}</td>
                     <td className="rama-num">{x.salarios ? String(x.salarios).replace('.', ',') : (x.porcentaje ? String(x.porcentaje).replace('.', ',') + ' %' : '—')}</td>
                     <td>
+                      {r.estado === 'no-aplica' && <><span className="badge badge-gris">No aplica</span> <span className="rama-res-suave">Esta etapa no se va a cobrar.</span></>}
+                      {r.estado === 'en-espera' && <><span className="badge badge-naranja">En espera</span> <strong>{r.nombre || 'Dejada pendiente'}</strong><br /><span className="rama-res-suave">{r.antes === 'pasada' ? 'El Histórico o la Rama mencionan la etapa, pero se dejó pendiente hasta que efectivamente pase.' : 'Se dejó pendiente hasta que efectivamente pase.'}</span></>}
                       {r.estado === 'pasada' && <><span className="badge badge-verde">Ya pasó</span> <strong>{r.nombre}</strong><br /><span className="rama-res-suave">{r.evidencia.origen}{r.evidencia.fecha ? ' · ' + dma(r.evidencia.fecha) : ''}: «{r.evidencia.texto}»</span></>}
                       {r.estado === 'sin-evidencia' && <><span className="badge badge-gris">Sin evidencia todavía</span><br /><span className="rama-res-suave">Se busca: {r.nombre}</span></>}
                       {(r.estado === 'manual') && <><span className="badge badge-gris">A mano</span><br /><span className="rama-res-suave">Esta etapa no se puede detectar sola.</span></>}
                       {r.estado === 'sin-proceso' && <span className="badge badge-gris">Sin proceso</span>}
                       {(() => { const v = validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; return v ? <div style={{ marginTop: 6 }}><span className="badge badge-verde">Validada por {v.certificadoPor || 'el abogado'}</span><br /><span className="rama-res-suave">{String(v.fecha || '').split('-').reverse().join('-')} · pieza: {v.pieza && v.pieza.webUrl ? <a href={v.pieza.webUrl} target="_blank" rel="noopener noreferrer">{v.pieza.nombre}</a> : (v.pieza && v.pieza.nombre)}</span></div> : null; })()}
+                      {obs && !editando && (obs.texto || obs.enEspera || obs.noAplica) && <div style={{ marginTop: 6, padding: '6px 8px', borderLeft: '3px solid #e0a030', background: '#fff8e8', borderRadius: 4, whiteSpace: 'pre-wrap' }}><strong>Observación:</strong> {obs.texto || <em>(sin texto)</em>}<br /><span className="rama-res-suave">{[obs.por, dma(obs.fecha)].filter(Boolean).join(' · ')}{obs.noAplica ? ' · no aplica' : obs.enEspera ? ' · en espera' : ''}</span></div>}
+                      {editando && (
+                        <div style={{ marginTop: 6 }}>
+                          <textarea rows={3} style={{ width: '100%' }} value={editando.texto} onChange={e => setEditandoObs({ ...editando, texto: e.target.value })} placeholder="Por qué esta etapa todavía no ha pasado (aunque el Histórico la mencione)…" autoFocus />
+                          {[['espera', 'Dejar pendiente hasta que efectivamente pase'], ['noaplica', 'No aplica (esta etapa no se va a cobrar)'], ['nota', 'Solo dejar la nota (la etapa sigue evaluándose sola)']].map(([v, t]) => <label key={v} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '3px 0' }}><input type="radio" name={'modo-' + kObs} checked={editando.modo === v} onChange={() => setEditandoObs({ ...editando, modo: v })} /> {t}</label>)}
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button type="button" className="rama-btn rama-btn--crear" disabled={guardandoObs} onClick={() => guardarObservacion(x, editando)}>{guardandoObs ? 'Guardando…' : 'Guardar'}</button>
+                            {obs && <button type="button" className="rama-btn" disabled={guardandoObs} onClick={() => guardarObservacion(x, { texto: '', modo: 'nota' })} title="Borra la observación: la etapa vuelve a evaluarse sola">Quitar observación</button>}
+                            <button type="button" className="rama-btn" disabled={guardandoObs} onClick={() => setEditandoObs(null)}>Cancelar</button>
+                          </div>
+                        </div>
+                      )}
                       {(() => {
                         if(!x.proceso) return null;
                         const texto = 'Solicitar orden de compra del proceso ' + (x.proceso.Radicado || '') + ' por la etapa ' + etiquetaEtapa(x.etapa);
@@ -343,8 +409,14 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                       })()}
                     </td>
                     <td className="rama-acc">
+                      {canWrite && !editando && <button type="button" className="rama-btn" onClick={() => setEditandoObs({ clave: kObs, texto: obs ? obs.texto : '', modo: modoDe(obs) })} title="Escribe una observación y elige el estado de la etapa: dejarla pendiente hasta que pase, «No aplica» o solo una nota; queda guardado para todo el equipo">{obs ? (obs.noAplica ? 'No aplica · editar' : obs.enEspera ? 'En espera · editar' : 'Editar observación') : 'Observación / estado'}</button>}
+                      {canWrite && x.proceso && onCambiarEstadoProceso && (confirmandoTerm === x.proceso.id
+                        ? <span className="rama-res-suave" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>¿{procesoTerminado(x.proceso) ? 'Reabrir' : 'Marcar terminado'} el proceso {x.proceso.Radicado}?
+                            <button type="button" className="rama-btn rama-btn--crear" disabled={cambiandoEstado} onClick={() => cambiarEstadoProceso(x.proceso, procesoTerminado(x.proceso) ? 'VIGENTE' : 'TERMINADO')}>{cambiandoEstado ? 'Guardando…' : 'Sí'}</button>
+                            <button type="button" className="rama-btn" disabled={cambiandoEstado} onClick={() => setConfirmandoTerm(null)}>No</button></span>
+                        : <button type="button" className="rama-btn" onClick={() => setConfirmandoTerm(x.proceso.id)} title={procesoTerminado(x.proceso) ? 'Vuelve a poner el proceso como VIGENTE en la lista de Procesos judiciales' : 'Cambia el Estado V/T del proceso a TERMINADO en la lista de Procesos judiciales (pasa a «Ver terminados»)'}>{procesoTerminado(x.proceso) ? 'Reabrir proceso' : 'Marcar terminado'}</button>)}
                       {canWrite && x.proceso && <button type="button" className="rama-btn rama-btn--hist" onClick={() => setValidando({ item: x, resultado: r })} title="Busque en la carpeta del proceso la pieza que demuestra la etapa, certifique que ya pasó y cree el pendiente de solicitar la orden de compra">{validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] ? 'Volver a validar' : 'Validar la etapa'}</button>}
-                      {admin && canWrite && x.proceso && (r.estado === 'pasada' || r.estado === 'manual' || validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]) && <>
+                      {admin && canWrite && x.proceso && r.estado !== 'en-espera' && r.estado !== 'no-aplica' && (r.estado === 'pasada' || r.estado === 'manual' || validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]) && <>
                         <button type="button" className="rama-btn rama-btn--crear" onClick={() => generar(x, 'orden')} title="Abre el borrador de la orden de compra de esta etapa; no guarda nada hasta «Guardar cambios»">Orden de compra</button>
                         <button type="button" className="rama-btn rama-btn--crear" onClick={() => generar(x, 'factura')} title="Abre el borrador de la factura de esta etapa; no guarda nada hasta «Guardar cambios»">Factura</button>
                       </>}

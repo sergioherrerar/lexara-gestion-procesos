@@ -14,20 +14,21 @@ const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 export function useAlertasCobros({ activo, config, liveMode, nombre, formasPago, facturas, ordenesCompra: ordenesTodas, procesos }){
   const { estado: estadoOrdenes } = useOrdenesEstado();
   const ordenesCompra = useMemo(() => ordenesVigentes(ordenesTodas, estadoOrdenes), [ordenesTodas, estadoOrdenes]);   // las anuladas no cuentan
-  const [guardado, setGuardado] = useState({ cache: null, validaciones: {} });
+  const [guardado, setGuardado] = useState({ cache: null, validaciones: {}, observaciones: {} });
   const [atendidos, setAtendidos] = useState({});
 
   useEffect(() => {
     if(!activo || !liveMode || !config) return undefined;
     let vivo = true;
     (async () => {
-      const [cache, validaciones, aten] = await Promise.all([
+      const [cache, validaciones, aten, obs] = await Promise.all([
         leerArchivoCobros(config, 'revision-etapas.json').catch(() => null),
         listarValidacionesCobro(config).catch(() => ({})),
         leerArchivoCobros(config, 'avisos-atendidos.json').catch(() => null),
+        leerArchivoCobros(config, 'observaciones-etapas.json').catch(() => null),
       ]);
       if(!vivo) return;
-      setGuardado({ cache: cache && cache.procesos ? cache : null, validaciones: validaciones || {} });
+      setGuardado({ cache: cache && cache.procesos ? cache : null, validaciones: validaciones || {}, observaciones: obs && typeof obs === 'object' && !Array.isArray(obs) ? obs : {} });
       setAtendidos(aten && typeof aten === 'object' && !Array.isArray(aten) ? aten : {});
     })();
     return () => { vivo = false; };
@@ -39,7 +40,7 @@ export function useAlertasCobros({ activo, config, liveMode, nombre, formasPago,
     const pendientes = etapasSinCobrar(args);
     const sinFacturar = etapasConOrdenSinFactura(args);
     return filasDeCobros({
-      cache: guardado.cache, validaciones: guardado.validaciones, pendientes, sinFacturar, claveValidacion: claveValidacionCobro, etiquetaEtapa,
+      cache: guardado.cache, validaciones: guardado.validaciones, observaciones: guardado.observaciones, pendientes, sinFacturar, claveValidacion: claveValidacionCobro, etiquetaEtapa,
       fechaOrden: x => fechaFromPartes(x.orden.Dia, x.orden.Mes, x.orden.Anio), hoyISO: hoyLocal(),
     }).filter(f => !vigente(atendidos[f.clave]));
   }, [activo, formasPago, facturas, ordenesCompra, procesos, guardado, atendidos]);
