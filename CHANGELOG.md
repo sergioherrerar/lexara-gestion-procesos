@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-09 (321)
+- **Etapas por cobrar: se muestra el estado del proceso en vez del botón «Marcar terminado».** Debajo del número del proceso aparece el **Estado V/T del portal** (Vigente, Terminado o En revisión) junto al link a la carpeta. Ya no se cambia el estado desde esta lista: se cambia en la ficha del proceso. Se quitó el botón «Marcar terminado» / «Reabrir proceso» de la entrada 320.
+
 ## 2026-12-09 (320)
 - **Etapas por cobrar: observación y estado por etapa.** Cada fila tiene el botón **Observación / estado**: se escribe una nota y se elige entre **dejar pendiente hasta que efectivamente pase** (la etapa queda «En espera» aunque el Histórico o la Rama digan que ya pasó), **No aplica** (no se va a cobrar; deja de contarse y de avisar en la campana) o solo la nota. Hay filtros nuevos «En espera (con nota)» y «No aplica», y quedan guardados para todo el equipo por contrato y etapa. Al pasar de verdad, se quita la observación y la etapa vuelve a evaluarse sola.
 - **Etapas por cobrar: marcar el proceso como terminado.** Botón **Marcar terminado** / **Reabrir proceso** (con confirmación) que cambia el Estado V/T del proceso en SharePoint. Los procesos terminados siguen apareciendo (pueden tener etapas por cobrar) y llevan la etiqueta «Proceso terminado · carpeta en Procesos terminados»; hay una casilla para ocultarlos.

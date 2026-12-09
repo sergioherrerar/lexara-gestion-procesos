@@ -956,29 +956,6 @@ export function useLexaraApp(){
     notify("Estado actualizado", 'success');
   }
 
-  // Cambia el Estado V/T (VIGENTE / TERMINADO) de un proceso desde «Etapas por cobrar» (2026-12-09, pedido del usuario). No toca ningún otro campo.
-  async function cambiarEstadoVTProceso(procesoId, nuevo){
-    const proceso = procesos.find(p => p.id === procesoId);
-    if(!proceso) return;
-    const updates = { EstadoVT: nuevo };
-    if(liveMode){
-      setSaving(true);
-      const list = listByKey('procesos');
-      try{
-        const graphBody = await Graph.graphFieldsFromUpdates(list.siteId || siteId, list, updates);
-        await Graph.graphFetch(`/sites/${siteId}/lists/${list.listId}/items/${proceso._graphId || proceso.id}/fields`, { method:"PATCH", body: JSON.stringify(graphBody) });
-      }catch(err){
-        console.error(err);
-        notify(`No se pudo cambiar el estado del proceso: ${Graph.mensajeError(err)}`, 'error');
-        setSaving(false);
-        throw err;
-      }
-      setSaving(false);
-    }
-    setProcesos(prev => prev.map(p => p.id === procesoId ? { ...p, ...updates } : p));
-    notify(`Proceso ${proceso.Radicado || ''} marcado como ${nuevo}.`, 'success');
-  }
-
   // «Procesar» un correo de despacho (2026-12-01): anota un renglón en el Histórico del proceso sin abrir la ficha. Lo deja en orden de fechas y recalcula Estado y Fecha último estado con las últimas
   // 4 actuaciones, igual que al guardar desde la ficha. Si el renglón ya estaba, no hace nada. → { yaEstaba }
   async function anotarHistoricoProceso(procesoId, renglonTexto){
@@ -2494,7 +2471,7 @@ export function useLexaraApp(){
     crearEventoCalendarioPersonalizado, listarOtrosEventosDelMes,
     currentFilter, setFilter: setCurrentFilter, searchQuery, setSearchQuery: setSearchQuery,
     onSearch: setSearchQuery,
-    solicitarVigilanciaRDL: pedirVigilanciaRDLDesdeFicha, opcionesCreacion, confirmarCreacionProceso, cancelarCreacionProceso, estadoVigilanciaRDL, propuestaDelDraft, anotarHistoricoProceso, activeProceso, openProceso, newProceso, closeDrawer, saveProceso, procesoViewOnly, rememberReturnToProceso, vincularLinksProcesosMasivo, actualizarLinksProcesosTodos, guardarEstadoRapidoProceso, cambiarEstadoVTProceso,
+    solicitarVigilanciaRDL: pedirVigilanciaRDLDesdeFicha, opcionesCreacion, confirmarCreacionProceso, cancelarCreacionProceso, estadoVigilanciaRDL, propuestaDelDraft, anotarHistoricoProceso, activeProceso, openProceso, newProceso, closeDrawer, saveProceso, procesoViewOnly, rememberReturnToProceso, vincularLinksProcesosMasivo, actualizarLinksProcesosTodos, guardarEstadoRapidoProceso,
     activeCliente, openCliente, closeClienteDrawer, saveCliente, deleteCliente, createCliente, updateCliente, newCliente,
     correoDocumento, cerrarCorreoDocumento: () => setCorreoDocumento(null),
     activeFactura, openFactura, newFactura, duplicateFactura, abrirBorradorFactura, closeFacturaDrawer, saveFactura,

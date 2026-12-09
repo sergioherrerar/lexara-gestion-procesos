@@ -18,7 +18,16 @@ import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMen
 const dma = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
 const CLAVE_SMMLV = 'lexara-smmlv';
 // Accesos rápidos a la pieza del proceso (2026-12-01, pedido del usuario): la carpeta del proceso en SharePoint y, si es de lo contencioso administrativo, el expediente digital en SAMAI.
-const procesoTerminado = p => /termin/i.test(String((p && p.EstadoVT) || '').replace(/<[^>]*>/g, ''));
+const estadoVTTexto = p => String((p && p.EstadoVT) || '').replace(/<[^>]*>/g, '').trim();
+const procesoTerminado = p => /termin/i.test(estadoVTTexto(p));
+// Estado del proceso en el portal (Estado V/T): VIGENTE, TERMINADO o EN REVISION. Solo se muestra; se cambia en la ficha del proceso.
+function EstadoProceso({ proceso }){
+  if(!proceso) return null;
+  const t = estadoVTTexto(proceso);
+  const clase = /termin/i.test(t) ? 'badge-gris' : /revis/i.test(t) ? 'badge-naranja' : t ? 'badge-verde' : 'badge-gris';
+  const nombre = t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : 'Sin estado';
+  return <div style={{ marginTop: 4 }}><span className={'badge ' + clase} title="Estado V/T del proceso en el portal. Se cambia en la ficha del proceso.">Estado: {nombre}</span></div>;
+}
 function EnlacesProceso({ proceso }){
   if(!proceso) return null;
   const lc = proceso.LinkCarpeta;
@@ -33,7 +42,7 @@ function EnlacesProceso({ proceso }){
   );
 }
 
-export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente, onCambiarEstadoProceso }){
+export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente }){
   const admin = modo === 'administracion';
   // Las órdenes de compra ANULADAS no cuentan (ni como cobradas ni como «con orden, sin factura»); de las vigentes se muestra cuándo se pidió el correo de solicitud.
   const { estado: estadoOrdenes } = useOrdenesEstado();
@@ -251,14 +260,6 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   }, [resultados, observaciones, pendientes]);
 
   const [ocultarTerminados, setOcultarTerminados] = useState(false);
-  const [confirmandoTerm, setConfirmandoTerm] = useState(null);   // id del proceso al que se le pide confirmar el cambio de estado
-  const [cambiandoEstado, setCambiandoEstado] = useState(false);
-  async function cambiarEstadoProceso(proceso, nuevo){
-    if(!onCambiarEstadoProceso) return;
-    setCambiandoEstado(true);
-    try{ await onCambiarEstadoProceso(proceso.id, nuevo); }catch(e){ /* el aviso ya lo muestra quien guarda */ }
-    finally{ setCambiandoEstado(false); setConfirmandoTerm(null); }
-  }
   const esNoAplica = x => !!(observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {}).noAplica;
   const activas = pendientes.filter(x => !esNoAplica(x) && !(ocultarTerminados && procesoTerminado(x.proceso)));   // las «No aplica» y (si se pidió) las de procesos terminados no se cuentan
   const filas = pendientes.filter(x => {
@@ -370,7 +371,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                 return (
                   <tr key={x.clave} className={r.estado === 'pasada' ? 'rama-importante' : ''}>
                     <td>{x.proceso
-                      ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} />{procesoTerminado(x.proceso) && <div style={{ marginTop: 4 }}><span className="badge badge-gris" title="Este proceso ya terminó: su carpeta está (o debe estar) en «Procesos terminados» de su entidad. El link a la carpeta sigue funcionando aunque se mueva.">Proceso terminado · carpeta en «Procesos terminados»</span></div>}</>
+                      ? <><button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)} title="Abrir este proceso"><strong>{x.proceso.Radicado}</strong><br /><span className="rama-res-suave">{x.proceso.Cliente || ''}</span></button><EnlacesProceso proceso={x.proceso} /><EstadoProceso proceso={x.proceso} /></>
                       : <span className="rama-res-suave">sin proceso con este contrato</span>}</td>
                     <td className="rama-nota">{(() => {
                       const link = x.proceso && x.proceso.LinkContrato ? (typeof x.proceso.LinkContrato === 'object' ? (x.proceso.LinkContrato.Url || '') : String(x.proceso.LinkContrato)) : '';
@@ -410,11 +411,6 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                     </td>
                     <td className="rama-acc">
                       {canWrite && !editando && <button type="button" className="rama-btn" onClick={() => setEditandoObs({ clave: kObs, texto: obs ? obs.texto : '', modo: modoDe(obs) })} title="Escribe una observación y elige el estado de la etapa: dejarla pendiente hasta que pase, «No aplica» o solo una nota; queda guardado para todo el equipo">{obs ? (obs.noAplica ? 'No aplica · editar' : obs.enEspera ? 'En espera · editar' : 'Editar observación') : 'Observación / estado'}</button>}
-                      {canWrite && x.proceso && onCambiarEstadoProceso && (confirmandoTerm === x.proceso.id
-                        ? <span className="rama-res-suave" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>¿{procesoTerminado(x.proceso) ? 'Reabrir' : 'Marcar terminado'} el proceso {x.proceso.Radicado}?
-                            <button type="button" className="rama-btn rama-btn--crear" disabled={cambiandoEstado} onClick={() => cambiarEstadoProceso(x.proceso, procesoTerminado(x.proceso) ? 'VIGENTE' : 'TERMINADO')}>{cambiandoEstado ? 'Guardando…' : 'Sí'}</button>
-                            <button type="button" className="rama-btn" disabled={cambiandoEstado} onClick={() => setConfirmandoTerm(null)}>No</button></span>
-                        : <button type="button" className="rama-btn" onClick={() => setConfirmandoTerm(x.proceso.id)} title={procesoTerminado(x.proceso) ? 'Vuelve a poner el proceso como VIGENTE en la lista de Procesos judiciales' : 'Cambia el Estado V/T del proceso a TERMINADO en la lista de Procesos judiciales (pasa a «Ver terminados»)'}>{procesoTerminado(x.proceso) ? 'Reabrir proceso' : 'Marcar terminado'}</button>)}
                       {canWrite && x.proceso && <button type="button" className="rama-btn rama-btn--hist" onClick={() => setValidando({ item: x, resultado: r })} title="Busque en la carpeta del proceso la pieza que demuestra la etapa, certifique que ya pasó y cree el pendiente de solicitar la orden de compra">{validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] ? 'Volver a validar' : 'Validar la etapa'}</button>}
                       {admin && canWrite && x.proceso && r.estado !== 'en-espera' && r.estado !== 'no-aplica' && (r.estado === 'pasada' || r.estado === 'manual' || validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]) && <>
                         <button type="button" className="rama-btn rama-btn--crear" onClick={() => generar(x, 'orden')} title="Abre el borrador de la orden de compra de esta etapa; no guarda nada hasta «Guardar cambios»">Orden de compra</button>
