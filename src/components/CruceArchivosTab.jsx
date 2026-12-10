@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { mensajeError, fmtMonto, listarExcelDesistimientosSOS, descargarArchivoSharePoint, RUTA_DESISTIMIENTOS_SOS } from '../lib/graph';
 import {
   cargarWorkbook, nombresDeHojas, leerHoja, compararArchivos, generarExcelCruce,
-  ROLES_CRUCE, detectarRol, sugerirColumnaValor, sugerirProcesoCorto, procesosDelArchivo, sugerirHoja, sugerirColumnaLlave, sugerirColumnaCumplimiento, analizarArchivos, armarHojasEspeciales, sugerirProcesoDesdeDesistimientos,
+  ROLES_CRUCE, detectarRol, sugerirColumnaValor, sugerirProcesoCorto, procesosDelArchivo, sugerirHoja, sugerirColumnaLlave, sugerirColumnaCumplimiento, analizarArchivos, armarHojasEspeciales, sugerirProcesoDesdeDesistimientos, anotarCumplimientoEnBase,
 } from '../lib/cruceArchivos';
 import { IconTextButton } from './IconButton';
 
@@ -196,9 +196,11 @@ export default function CruceArchivosTab({ notify, config, liveMode }){
     const todos = slots.map(aArchivo);
     // Los desistimientos (decenas de miles de filas) no entran al cruce general: alimentan su propia hoja.
     const entreSi = todos.filter(a => a.rol !== 'desistimientos');
-    const cruce = entreSi.length >= 2 ? compararArchivos(entreSi) : { resumen: [], porArchivo: [] };
+    const cruce0 = entreSi.length >= 2 ? compararArchivos(entreSi) : { resumen: [], porArchivo: [] };
     const analisis = analizarArchivos(entreSi);
     const { hojas, info } = armarHojasEspeciales(todos, procesoCorto);
+    // Con peritaje: la hoja de la base lleva una columna con el cumplimiento que dice el peritaje para el radicado de cada fila.
+    const cruce = { ...cruce0, porArchivo: anotarCumplimientoEnBase(cruce0.porArchivo, info.baseCumplimiento) };
     setResultado({ cruce, entreSi, analisis, hojasEspeciales: hojas, infoEspecial: info, procesoCorto });
     notify?.("Cruce listo.", 'success');
   }
@@ -270,7 +272,8 @@ export default function CruceArchivosTab({ notify, config, liveMode }){
             <div style={{display:'flex', gap:10, flexWrap:'wrap', marginBottom:14}}>
               <span className="badge badge-verde">{resultado.analisis.llavesTotales} llave(s) en total</span>
               {resultado.entreSi.length >= 2 && <span className={conObservacion ? "badge badge-alerta" : "badge badge-gris"}>{conObservacion} con observación</span>}
-              {peri && <span className="badge badge-verde">{peri.cumple} fila(s) CUMPLEN de {peri.filasTotales}</span>}
+              {peri && <span className="badge badge-verde">{peri.cumple} fila(s) CUMPLEN de {peri.filasTotales} del peritaje</span>}
+              {resultado.infoEspecial.baseCumple && <span className="badge badge-verde">{resultado.infoEspecial.baseCumple.cumple} de {resultado.infoEspecial.baseCumple.filasTotales} filas de la base CUMPLEN{resultado.infoEspecial.baseCumple.valorCumple != null ? ' · $ ' + fmtMonto(resultado.infoEspecial.baseCumple.valorCumple) : ''}</span>}
               {des && <span className="badge badge-naranja">{des.cruzan} desistimiento(s){des.proceso ? ' del proceso ' + des.proceso : ' cruzan'}</span>}
               {des && <span className="badge badge-verde">{des.vigentes} vigentes en la base</span>}
               {des && des.valorADesistir != null && <span className="badge badge-verde">$ {fmtMonto(des.valorADesistir)} a desistir</span>}
@@ -296,7 +299,7 @@ export default function CruceArchivosTab({ notify, config, liveMode }){
               </IconTextButton>
             </div>
             <p className="save-hint">
-              El Excel trae: «Resumen» (lo que encontró el análisis), «Revisión» (por llave, con la observación de cada una), una hoja por cada archivo{peri ? ', «Peritaje CUMPLE» (solo los recobros que cumplen)' : ''}{des ? ' y «' + des.hoja + '» (' + (des.proceso ? 'todos los desistimientos de ese proceso' : 'los que cruzan') + ', con la anotación al final de si siguen vigentes en la base de la demanda)' : ''}.
+              El Excel trae: «Resumen» (lo que encontró el análisis), «Revisión» (por llave, con la observación de cada una), una hoja por cada archivo{peri ? ', «Peritaje CUMPLE» (' + (resultado.infoEspecial.baseCumple ? 'las filas de la base que cumplen según el peritaje, con la marca de cumplimiento también en la hoja de la base' : 'solo los recobros que cumplen') + ')' : ''}{des ? ' y «' + des.hoja + '» (' + (des.proceso ? 'todos los desistimientos de ese proceso' : 'los que cruzan') + ', con la anotación al final de si siguen vigentes en la base de la demanda)' : ''}.
             </p>
           </>
         )}

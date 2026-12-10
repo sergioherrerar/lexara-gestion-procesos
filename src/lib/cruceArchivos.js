@@ -265,6 +265,12 @@ export function sugerirProcesoDesdeDesistimientos(base, des){
   return top ? top[0] : '';
 }
 
+/** Agrega a la hoja de la base (la del cruce) la columna con el cumplimiento que dice el peritaje para el radicado de cada fila. */
+export function anotarCumplimientoEnBase(porArchivo, bc){
+  if(!bc) return porArchivo;
+  return porArchivo.map(p => (p.nombre === bc.nombre ? { ...p, extras: [{ key: bc.key, header: bc.header }], filas: p.filas.map(f => ({ ...f, [bc.key]: bc.estadoDe(f) })) } : p));
+}
+
 /** Análisis tipo analista de datos de los archivos que se cruzan entre sí (sin los de desistimientos): por archivo, cuántas filas, llaves únicas, repetidas y vacías; y en cuántos archivos está cada llave. */
 export function analizarArchivos(archivos){
   const porArchivo = archivos.map(a => {
@@ -303,9 +309,30 @@ export function armarHojasEspeciales(archivos, procesoCorto = ''){
   if(peri){
     if(peri.columnaCumplimiento){
       const cumple = peri.filas.filter(f => normalize(String(f[peri.columnaCumplimiento] || '')).trim() === 'cumple');
-      const filas = cumple.map(f => setBase ? { ...f, __enBase: setBase.has(normalizarLlave(f[peri.columnaLlave])) ? 'Sí' : 'No' } : f);
-      hojas.push({ nombre: 'Peritaje CUMPLE', columnas: peri.columnas, extras: setBase ? [{ key: '__enBase', header: 'En la base de la demanda' }] : [], filas, columnaLlave: peri.columnaLlave, columnaValor: peri.columnaValor || '' });
       const llavesCumple = new Set(cumple.map(f => normalizarLlave(f[peri.columnaLlave])).filter(Boolean));
+      // 2026-12-10 (pedido del usuario, caso 2022-00212: depuración de SOS + peritaje): lo que ella hacía a mano con BUSCARV — a cada fila de la base le pone el cumplimiento que dice el peritaje
+      // para su radicado (la PRIMERA fila del peritaje con ese radicado, como BUSCARV) y la hoja «Peritaje CUMPLE» sale con las filas de LA BASE que cumplen, en el formato de la base.
+      if(base && base !== peri && base.columnaLlave){
+        const primera = new Map(), marcas = new Map();
+        peri.filas.forEach(f => {
+          const k = normalizarLlave(f[peri.columnaLlave]); if(!k) return;
+          const t = String(f[peri.columnaCumplimiento] ?? '').trim();
+          if(!primera.has(k)) primera.set(k, t);
+          const m = marcas.get(k) || { c: 0, n: 0 }; const nt = normalize(t).trim(); if(nt === 'cumple') m.c++; else if(nt === 'no cumple') m.n++; marcas.set(k, m);
+        });
+        const estadoDe = f => { const k = normalizarLlave(f[base.columnaLlave]); if(!k) return 'Sin radicado'; if(!primera.has(k)) return 'No está en el peritaje'; return primera.get(k) || 'Sin dato en el peritaje'; };
+        const cumpleBase = base.filas.filter(f => normalize(estadoDe(f)).trim() === 'cumple');
+        const cuenta = t => base.filas.filter(f => normalize(estadoDe(f)).trim() === t).length;
+        hojas.push({ nombre: 'Peritaje CUMPLE', columnas: base.columnas, extras: [], filas: cumpleBase, columnaLlave: base.columnaLlave, columnaValor: base.columnaValor || '' });
+        info.baseCumplimiento = { nombre: base.nombre, key: '__cumplePeri', header: 'Cumplimiento esenciales (peritaje)', estadoDe };
+        info.baseCumple = { archivo: base.nombre, filasTotales: base.filas.length, cumple: cumpleBase.length, noCumple: cuenta('no cumple'),
+          sinPeritaje: base.filas.length - cumpleBase.length - cuenta('no cumple'), llavesCumple: new Set(cumpleBase.map(f => normalizarLlave(f[base.columnaLlave])).filter(Boolean)).size,
+          columnaValor: base.columnaValor || '', valorCumple: base.columnaValor ? cumpleBase.reduce((s, f) => s + (aNumero(f[base.columnaValor]) ?? 0), 0) : null,
+          radicadosMixtos: [...marcas.values()].filter(m => m.c && m.n).length };
+      }else{
+        const filas = cumple.map(f => setBase ? { ...f, __enBase: setBase.has(normalizarLlave(f[peri.columnaLlave])) ? 'Sí' : 'No' } : f);
+        hojas.push({ nombre: 'Peritaje CUMPLE', columnas: peri.columnas, extras: setBase ? [{ key: '__enBase', header: 'En la base de la demanda' }] : [], filas, columnaLlave: peri.columnaLlave, columnaValor: peri.columnaValor || '' });
+      }
       info.peritaje = { archivo: peri.nombre, columna: peri.columnaCumplimiento, filasTotales: peri.filas.length, cumple: cumple.length, noCumple: peri.filas.filter(f => normalize(String(f[peri.columnaCumplimiento] || '')).trim() === 'no cumple').length, llavesCumple: llavesCumple.size, columnaValor: peri.columnaValor || '', valorCumple: peri.columnaValor ? cumple.reduce((s, f) => s + (aNumero(f[peri.columnaValor]) ?? 0), 0) : null };
     }else info.peritajeSinColumna = true;
   }
@@ -596,8 +623,17 @@ export async function generarExcelCruce(nombreArchivo, archivos, { resumen, porA
     if(infoEspecial?.peritaje){
       const p = infoEspecial.peritaje;
       titulo('Peritaje — ' + p.columna);
-      ws.addRow(['Filas del peritaje', nf(p.filasTotales)]); ws.addRow(['Filas que CUMPLEN (hoja «Peritaje CUMPLE»)', nf(p.cumple)]); ws.addRow(['Filas que NO CUMPLEN', nf(p.noCumple)]); ws.addRow(['Radicados distintos que cumplen', nf(p.llavesCumple)]);
+      ws.addRow(['Filas del peritaje', nf(p.filasTotales)]); ws.addRow([infoEspecial.baseCumple ? 'Filas del peritaje que CUMPLEN' : 'Filas que CUMPLEN (hoja «Peritaje CUMPLE»)', nf(p.cumple)]); ws.addRow([infoEspecial.baseCumple ? 'Filas del peritaje que NO CUMPLEN' : 'Filas que NO CUMPLEN', nf(p.noCumple)]); ws.addRow(['Radicados distintos que cumplen', nf(p.llavesCumple)]);
       if(p.valorCumple != null){ const r = ws.addRow(['Subtotal de «' + p.columnaValor + '» de las filas que CUMPLEN', nf(p.valorCumple)]); r.getCell(2).numFmt = FORMATO_DINERO; }
+      if(infoEspecial.baseCumple){
+        const b = infoEspecial.baseCumple;
+        ws.addRow(['Cruce de «' + b.archivo + '» con el peritaje (por radicado; si el radicado tiene varias filas en el peritaje se toma la primera, como BUSCARV)']).font = { bold: true };
+        ws.addRow(['Filas de «' + b.archivo + '»', nf(b.filasTotales)]); ws.addRow(['Filas que CUMPLEN (hoja «Peritaje CUMPLE»)', nf(b.cumple)]); ws.addRow(['Filas que NO CUMPLEN', nf(b.noCumple)]);
+        if(b.sinPeritaje) ws.addRow(['Filas sin dato de cumplimiento en el peritaje', nf(b.sinPeritaje)]);
+        ws.addRow(['Radicados distintos que cumplen', nf(b.llavesCumple)]);
+        if(b.valorCumple != null){ const r = ws.addRow(['Subtotal de «' + b.columnaValor + '» de las filas que CUMPLEN', nf(b.valorCumple)]); r.getCell(2).numFmt = FORMATO_DINERO; }
+        if(b.radicadosMixtos) ws.addRow(['Ojo: ' + b.radicadosMixtos + ' radicados tienen en el peritaje filas que cumplen y filas que no; se tomó la primera de cada uno.']);
+      }
       ws.addRow([]);
     }
     if(infoEspecial?.peritajeSinColumna){ titulo('Peritaje'); ws.addRow(['No se eligió la columna de cumplimiento de requisitos esenciales: no se armó la hoja «Peritaje CUMPLE».']); ws.addRow([]); }
@@ -675,12 +711,13 @@ export async function generarExcelCruce(nombreArchivo, archivos, { resumen, porA
     return candidato;
   }
 
-  porArchivo.forEach(({ nombre, nombreHoja: etiquetaHoja, columnas, filas }) => {
+  porArchivo.forEach(({ nombre, nombreHoja: etiquetaHoja, columnas, filas, extras: extrasHoja }) => {
     // Nombre de hoja de Excel: máximo 31 caracteres, sin ciertos símbolos.
     const nombreHoja = nombreDeHojaUnico(etiquetaHoja || nombre);
     const ws = wb.addWorksheet(nombreHoja);
     const colsHoja = [
       ...columnas.map(c => ({ header:c, key:c, width:18 })),
+      ...(extrasHoja || []).map(x => ({ header: x.header, key: x.key, width: 26 })),
       { header:"Observación", key:"__observacion", width:50 },
     ];
     encabezarHoja(ws, colsHoja);

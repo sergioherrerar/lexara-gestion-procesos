@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-10 (322)
+- **Cruce de archivos: con base + peritaje, la hoja «Peritaje CUMPLE» sale con las filas de la base que cumplen.** Hace lo que se hacía a mano con BUSCARV: a cada fila de la base (p. ej. la depuración de SOS) le pone el cumplimiento que dice el peritaje para su radicado (la primera fila del peritaje con ese radicado), agrega esa columna en la hoja de la base y arma la última hoja con las filas que CUMPLEN, en el formato de la base. El Resumen trae el bloque del cruce (filas, cumplen, no cumplen, radicados, subtotal del valor) y avisa cuántos radicados tienen filas mixtas en el peritaje. Sin base, la hoja sigue saliendo con las filas del peritaje.
+
 ## 2026-12-09 (321)
 - **Etapas por cobrar: se muestra el estado del proceso en vez del botón «Marcar terminado».** Debajo del número del proceso aparece el **Estado V/T del portal** (Vigente, Terminado o En revisión) junto al link a la carpeta. Ya no se cambia el estado desde esta lista: se cambia en la ficha del proceso. Se quitó el botón «Marcar terminado» / «Reabrir proceso» de la entrada 320.
 
