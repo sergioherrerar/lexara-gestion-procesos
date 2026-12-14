@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (324)
+- **Excel Colmédica: columna «Entidad» para filtrar.** El Excel para el Grupo Colmédica ahora trae primero la columna «Entidad» (Aliansalud, Colmédica, UMD) y luego «Cliente», con filtros en los encabezados para filtrar por entidad.
+
 ## 2026-12-14 (323)
 - **Etapas por cobrar: botón «Excel Colmédica» para que el Grupo Colmédica valide las etapas en espera.** Descarga un Excel solo con las etapas del Grupo Colmédica (Colmédica, Aliansalud, UMD) que el equipo dejó «en espera» (parecen por cobrar pero todavía no han ocurrido). Trae entidad, proceso, radicado completo, despacho, estado del proceso, etapa, contrato y lo que vemos en el proceso (la observación; si no hay, un texto general), más una columna con lista desplegable para que ellos confirmen («Sí - aún no ha ocurrido», «No - ya ocurrió», «Por revisar») y una de comentarios, y una hoja de instrucciones. No lleva valores ni salarios.
 

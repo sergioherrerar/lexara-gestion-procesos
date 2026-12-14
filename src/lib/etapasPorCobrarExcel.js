@@ -18,7 +18,7 @@ const salariosOk = x => (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0);
 /**
  * Excel para que el CLIENTE (Grupo Colmédica) valide las etapas que el equipo dejó «en espera» (2026-12-14, pedido del usuario): cada fila es una etapa que parece por cobrar pero que Lexara revisó y
  * considera que todavía NO ha ocurrido; el cliente confirma (lista desplegable) o corrige y comenta. No lleva valores ni salarios: solo lo necesario para que ellos validen.
- * filas: [{ entidad, radicado, completo, despacho, estadoProceso, etapa, contrato, observacion }].
+ * filas: [{ entidad, cliente, radicado, completo, despacho, estadoProceso, etapa, contrato, observacion }].
  */
 export async function generarExcelValidacionCliente(nombreArchivo, { filas, nombreCliente = 'Grupo Colmédica' }){
   const { default: ExcelJS } = await import('exceljs');
@@ -32,18 +32,18 @@ export async function generarExcelValidacionCliente(nombreArchivo, { filas, nomb
     ['  2. Si la etapa ya ocurrió, o si la información de la columna «Lo que vemos en el proceso» no es correcta, por favor cuéntenos en «Comentarios de ' + nombreCliente + '» (fecha de la actuación, providencia o soporte).', false],
     ['  3. Devuélvannos el archivo con sus respuestas.', false], [''], ['Fecha de generación: ' + new Date().toLocaleDateString('es-CO') + ' · Total de etapas por validar: ' + filas.length, false]].forEach(([t, b]) => { const r = wi.addRow([t]); r.alignment = { wrapText: true, vertical: 'top' }; if(b){ r.font = { name: 'Calibri', size: 14, bold: true }; } });
   const w = wb.addWorksheet('Por validar');
-  encabezar(w, [{ header: 'N.º', key: 'n', width: 6 }, { header: 'Entidad', key: 'en', width: 26 }, { header: 'Proceso (número corto)', key: 'pr', width: 26 }, { header: 'Radicado completo', key: 'co', width: 28 }, { header: 'Despacho / juzgado', key: 'de', width: 36 },
+  encabezar(w, [{ header: 'N.º', key: 'n', width: 6 }, { header: 'Entidad', key: 'en', width: 22 }, { header: 'Cliente', key: 'cl', width: 34 }, { header: 'Proceso (número corto)', key: 'pr', width: 26 }, { header: 'Radicado completo', key: 'co', width: 28 }, { header: 'Despacho / juzgado', key: 'de', width: 36 },
     { header: 'Estado del proceso', key: 'es', width: 14 }, { header: 'Etapa por validar', key: 'et', width: 26 }, { header: 'Contrato', key: 'ct', width: 24 }, { header: 'Lo que vemos en el proceso', key: 'ob', width: 60 },
     { header: '¿Confirma que la etapa aún no ha ocurrido?', key: 'cf', width: 26 }, { header: 'Comentarios de ' + nombreCliente, key: 'cm', width: 50 }]);
   w.getRow(1).height = 36;
   filas.forEach((f, i) => {
-    const r = w.addRow({ n: i + 1, en: f.entidad, pr: f.radicado, co: f.completo, de: f.despacho, es: f.estadoProceso, et: f.etapa, ct: f.contrato, ob: f.observacion || COMUN, cf: '', cm: '' });
+    const r = w.addRow({ n: i + 1, en: f.entidad, cl: f.cliente, pr: f.radicado, co: f.completo, de: f.despacho, es: f.estadoProceso, et: f.etapa, ct: f.contrato, ob: f.observacion || COMUN, cf: '', cm: '' });
     r.alignment = { vertical: 'top', wrapText: true };
     r.getCell('cf').dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + OPCIONES.join(',') + '"'], showErrorMessage: true, errorTitle: 'Elija una opción', error: 'Elija una de las opciones de la lista.' };
     ['cf', 'cm'].forEach(k => { r.getCell(k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8E1' } }; });
   });
   w.getColumn('n').alignment = { horizontal: 'center', vertical: 'top' };
-  w.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 11 } };
+  w.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 12 } };
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);

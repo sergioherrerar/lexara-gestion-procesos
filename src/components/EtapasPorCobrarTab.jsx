@@ -99,9 +99,9 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
     if(!enEsperaColmedica.length){ notify?.('No hay etapas del Grupo Colmédica marcadas «en espera».', 'info'); return; }
     try{
       const d = new Date();
-      const filasCol = enEsperaColmedica.slice().sort((a, b) => String(a.proceso.Cliente || '').localeCompare(String(b.proceso.Cliente || ''), 'es') || String(a.proceso.Radicado || '').localeCompare(String(b.proceso.Radicado || ''), 'es', { numeric: true })).map(x => {
+      const filasCol = enEsperaColmedica.slice().sort((a, b) => String(a.proceso.Entidad || a.proceso.Cliente || '').localeCompare(String(b.proceso.Entidad || b.proceso.Cliente || ''), 'es') || String(a.proceso.Radicado || '').localeCompare(String(b.proceso.Radicado || ''), 'es', { numeric: true })).map(x => {
         const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {};
-        return { entidad: x.proceso.Cliente || x.proceso.Entidad || '', radicado: x.proceso.Radicado || '', completo: x.proceso.NoCompleto || '', despacho: x.proceso.Despacho || '', estadoProceso: estadoVTTexto(x.proceso) || '', etapa: etiquetaEtapa(x.etapa), contrato: x.fp.Contrato || '', observacion: String(o.texto || '').trim() };
+        return { entidad: x.proceso.Entidad || x.proceso.Cliente || '', cliente: x.proceso.Cliente || '', radicado: x.proceso.Radicado || '', completo: x.proceso.NoCompleto || '', despacho: x.proceso.Despacho || '', estadoProceso: estadoVTTexto(x.proceso) || '', etapa: etiquetaEtapa(x.etapa), contrato: x.fp.Contrato || '', observacion: String(o.texto || '').trim() };
       });
       await generarExcelValidacionCliente('Etapas por validar Grupo Colmedica ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), { filas: filasCol });
       notify?.('Excel para el Grupo Colmédica generado: ' + filasCol.length + ' etapas por validar.', 'success');
