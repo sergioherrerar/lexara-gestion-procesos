@@ -3563,17 +3563,39 @@ export async function leerValidacionCobro(config, contrato, etapa){
 }
 /** Todas las validaciones guardadas: { 'clave contrato+etapa': validación }. */
 export async function listarValidacionesCobro(config){
+  // 2026-12-14: antes, un archivo que fallaba al descargarse (URL vencida, límite de peticiones al abrir el portal) se descartaba EN SILENCIO y la etapa aparecía «sin validar» aunque estuviera certificada.
+  // Ahora cada archivo se lee con el token (no con la URL prefirmada) y se reintenta; los que no se pudieron leer se cuentan en salida.__fallidas para que la pantalla avise y reintente.
   const salida = {};
+  let fallidas = 0;
+  const pausa = ms => new Promise(r => setTimeout(r, ms));
   try{
     const driveId = await resolverDriveIdRaiz(config);
-    let url = '/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_COBROS).replace(/%2F/g, '/') + ':/children?$select=id,name,@microsoft.graph.downloadUrl&$top=200';
+    let url = '/drives/' + driveId + '/root:/' + encodeURIComponent(RUTA_COBROS).replace(/%2F/g, '/') + ':/children?$select=id,name&$top=200';
     const archivos = [];
-    while(url){ const res = await graphFetch(url); (res.value || []).forEach(it => { if(/^COB-.+\.json$/i.test(it.name || '')) archivos.push(it); }); url = res['@odata.nextLink'] || null; }
-    for(let i = 0; i < archivos.length; i += 6){
-      const g = await Promise.all(archivos.slice(i, i + 6).map(async it => { try{ const r = await fetch(it['@microsoft.graph.downloadUrl']); return r.ok ? await r.json() : null; }catch(e){ return null; } }));
+    while(url){
+      let res = null;
+      for(let intento = 0; intento < 3 && !res; intento++){ try{ res = await graphFetch(url); }catch(e){ if(/^Graph 404/.test(e.message || '') || intento === 2) throw e; await pausa(800 * (intento + 1)); } }
+      (res.value || []).forEach(it => { if(/^COB-.+\.json$/i.test(it.name || '')) archivos.push(it); }); url = res['@odata.nextLink'] || null;
+    }
+    const leer = async it => {
+      for(let intento = 0; intento < 3; intento++){
+        try{
+          const token = await getGraphToken();
+          const r = await fetch('https://graph.microsoft.com/v1.0/drives/' + driveId + '/items/' + it.id + '/content', { headers: { Authorization: 'Bearer ' + token } });
+          if(r.ok) return await r.json();
+          if(r.status === 404) return null;
+        }catch(e){ /* se reintenta */ }
+        await pausa(600 * (intento + 1));
+      }
+      fallidas++;
+      return null;
+    };
+    for(let i = 0; i < archivos.length; i += 4){
+      const g = await Promise.all(archivos.slice(i, i + 4).map(leer));
       g.forEach(v => { if(v && v.contrato) salida[claveCobro(v.contrato, v.etapa)] = v; });
     }
   }catch(err){ if(!/^Graph 404/.test(err.message || '')) throw err; }
+  Object.defineProperty(salida, '__fallidas', { value: fallidas, enumerable: false });
   return salida;
 }
 // Revisiones de procesos (2026-11-30): quién y cuándo revisó cada proceso, compartido por todo el equipo. Un archivo por proceso en «ADMINISTRACION/Revisiones» del sitio raíz (REV-<id>.json, se reemplaza

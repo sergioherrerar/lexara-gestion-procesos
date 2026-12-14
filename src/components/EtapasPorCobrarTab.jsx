@@ -45,7 +45,7 @@ function EnlacesProceso({ proceso }){
 }
 
 export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente, onQuitarPendienteAuto }){
-  const admin = modo === 'administracion';
+  const admin = modo === 'administracion' || (!!onAbrirBorradorOrdenCompra && !!onAbrirBorradorFactura);   // en Informes solo si el usuario tiene el módulo Administración (App.jsx pasa las funciones)
   // Las órdenes de compra ANULADAS no cuentan (ni como cobradas ni como «con orden, sin factura»); de las vigentes se muestra cuándo se pidió el correo de solicitud.
   const { estado: estadoOrdenes } = useOrdenesEstado();
   const ordenesCompra = useMemo(() => ordenesVigentes(ordenesTodas, estadoOrdenes), [ordenesTodas, estadoOrdenes]);
@@ -69,7 +69,28 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const [observaciones, setObservaciones] = useState({});   // claveValidacion -> { texto, enEspera, por, fecha }
   const [editandoObs, setEditandoObs] = useState(null);   // { clave, texto, enEspera }
   const [guardandoObs, setGuardandoObs] = useState(false);
-  useEffect(() => { if(liveMode){ listarValidacionesCobro(config).then(setValidaciones).catch(e => console.error(e)); } }, [liveMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if(!liveMode) return undefined;
+    let vivo = true;
+    const cargar = async intento => {
+      try{
+        const v = await listarValidacionesCobro(config);
+        if(!vivo) return;
+        setValidaciones(prev => ({ ...v, ...prev }));   // lo certificado en esta pantalla no se pierde si la lectura vino incompleta
+        if(v.__fallidas > 0){
+          if(intento < 2) setTimeout(() => { if(vivo) cargar(intento + 1); }, 2500);
+          else notify?.('No se pudieron leer ' + v.__fallidas + ' validaciones guardadas de las etapas (se ven como «sin validar»). Recargue la página; si sigue igual, avise a soporte.', 'error');
+        }
+      }catch(e){
+        console.error(e);
+        if(!vivo) return;
+        if(intento < 2) setTimeout(() => { if(vivo) cargar(intento + 1); }, 2500);
+        else notify?.('No se pudieron cargar las validaciones de las etapas (' + mensajeError(e) + '). Se ven como «sin validar»: recargue la página.', 'error');
+      }
+    };
+    cargar(0);
+    return () => { vivo = false; };
+  }, [liveMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   const url = config?.RAMA_JUDICIAL_URL;
 
   const pendientes = useMemo(() => etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto }), [formasPago, facturas, ordenesCompra, procesos]);

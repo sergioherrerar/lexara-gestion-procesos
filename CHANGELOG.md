@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (329)
+- **Etapas por cobrar: las validaciones ya no se pierden al abrir el portal y los botones de orden de compra y factura salen también en Informes.** La lectura de las etapas validadas descartaba en silencio los archivos que fallaban al cargar; ahora se leen con la sesión, se reintentan, y si alguna no se puede leer el portal avisa en rojo. Además, quien tiene el módulo Administración (Soporte y Gerencia) ve «Orden de compra» y «Factura» en Etapas por cobrar de Informes, no solo en Administración.
+
 ## 2026-12-14 (328)
 - **Etapas por cobrar: marcar la etapa a mano y mejor sugerencia de la pieza.** En «Validar la etapa» ahora hay «Marcarla a mano» para cuando el portal no detecta la etapa o la pieza no está en la carpeta: se escribe qué demuestra que ya pasó, se certifica y se crea el pendiente de solicitar la orden de compra; la fila queda «Validada… marcada a mano» y, en Administración, se habilitan los botones «Orden de compra» y «Factura». Al volver a validar, queda marcada la pieza certificada antes, y para «Sentencia 2da» o «1ra» se sugiere la sentencia de la instancia correcta (nunca la de la otra). Las etapas marcadas a mano no cuentan como «con pieza asociada» en el Excel Colmédica.
 
