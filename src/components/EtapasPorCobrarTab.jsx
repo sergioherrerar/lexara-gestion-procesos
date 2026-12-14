@@ -163,7 +163,8 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
           if(estado.startsWith('Por cobrar')) hayFilas = true;
           const fechaF = fac ? (fechaFromPartes(fac.Dia, fac.Mes, fac.Anio) || fac.Fecha || '') : '';
           filasFp.push({ entidad: x0.proceso.Entidad || x0.proceso.Cliente || '', cliente: x0.proceso.Cliente || '', radicado: x0.proceso.Radicado || '', completo: x0.proceso.NoCompleto || '', contrato: fp.Contrato || '', n, etapa: etiquetaEtapa(etapa), estado,
-            factura: fac ? facturaNumero(fac) : guardada, fechaFactura: dmaTxt(fechaF), orden: ords[0] ? ordenCompraNumero(ords[0]) : '', pieza: v && v.pieza && v.pieza.nombre ? v.pieza.nombre : '', siguiente: false });
+            factura: fac ? facturaNumero(fac) : guardada, fechaFactura: dmaTxt(fechaF), orden: ords[0] ? ordenCompraNumero(ords[0]) : '', pieza: v && v.pieza && v.pieza.nombre ? v.pieza.nombre : '', piezaUrl: v && v.pieza && v.pieza.webUrl ? v.pieza.webUrl : '',
+            linkContrato: x0.proceso.LinkContrato ? (typeof x0.proceso.LinkContrato === 'object' ? (x0.proceso.LinkContrato.Url || '') : String(x0.proceso.LinkContrato)) : '', siguiente: false });
         });
         const sig = filasFp.find(f => f.estado.startsWith('Por cobrar')); if(sig) sig.siguiente = true;
         if(hayFilas) etapasContrato.push(...filasFp);
@@ -177,7 +178,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       <button type="button" className={'rama-chip' + (vistaCobro === 'porCobrar' ? ' activo' : '')} aria-pressed={vistaCobro === 'porCobrar'} onClick={() => setVistaCobro('porCobrar')} title="Etapas que ya pasaron (o pueden haber pasado) y todavía no tienen ni orden de compra ni factura">Por cobrar <span>{pendientes.length}</span></button>
       <button type="button" className={'rama-chip' + (vistaCobro === 'sinFacturar' ? ' activo' : '')} aria-pressed={vistaCobro === 'sinFacturar'} onClick={() => setVistaCobro('sinFacturar')} title="Ya tienen orden de compra pero todavía no se ha hecho la factura: es plata autorizada que falta facturar">Con orden de compra, falta facturar <span>{sinFacturar.length}</span></button>
       <button type="button" className="rama-chip" onClick={descargarExcel} disabled={generandoExcel} title="Descarga un Excel con el resumen por cliente (salarios mínimos pendientes), las etapas por cobrar con su evidencia y validación, y las que tienen orden y falta facturar" style={{ marginLeft: 'auto' }}>{generandoExcel ? 'Generando…' : 'Excel'}</button>
-      <button type="button" className="rama-chip" onClick={descargarExcelColmedica} title="Descarga un Excel para enviar al Grupo Colmédica en dos hojas: las etapas que ya tienen la pieza asociada (listas para solicitar la orden de compra) y las que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), con una columna para que ellos confirmen o corrijan">Excel Colmédica <span>{conPiezaColmedica.length + enEsperaColmedica.length}</span></button>
+      <button type="button" className="rama-chip" onClick={descargarExcelColmedica} title="Descarga un Excel para enviar al Grupo Colmédica (una hoja resumen con una fila por proceso, ✓ en las etapas por cobrar, la factura de las cobradas y los enlaces a la pieza y al contrato, más las hojas de detalle): las etapas que ya tienen la pieza asociada (listas para solicitar la orden de compra) y las que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), con una columna para que ellos confirmen o corrijan">Excel Colmédica <span>{conPiezaColmedica.length + enEsperaColmedica.length}</span></button>
     </div>
   );
   const deMensuales = useMemo(() => etapasDeContratosMensuales(formasPago), [formasPago]);

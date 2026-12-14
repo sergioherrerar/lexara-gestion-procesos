@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (330)
+- **Excel Colmédica: nueva hoja «Resumen por proceso».** Una fila por proceso con las etapas en columnas: ✓ en las etapas por cobrar (verde con pieza asociada, amarillo sin validar, naranja en espera), «Factura N» en las ya cobradas y la orden de compra en las que falta factura. A la derecha, enlace a la pieza de la etapa por cobrar (la misma del portal) y enlace al contrato. Sin valores ni salarios, para enviar al cliente.
+
 ## 2026-12-14 (329)
 - **Etapas por cobrar: las validaciones ya no se pierden al abrir el portal y los botones de orden de compra y factura salen también en Informes.** La lectura de las etapas validadas descartaba en silencio los archivos que fallaban al cargar; ahora se leen con la sesión, se reintentan, y si alguna no se puede leer el portal avisa en rojo. Además, quien tiene el módulo Administración (Soporte y Gerencia) ve «Orden de compra» y «Factura» en Etapas por cobrar de Informes, no solo en Administración.
 

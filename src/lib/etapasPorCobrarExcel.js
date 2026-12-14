@@ -31,7 +31,9 @@ export async function generarExcelValidacionCliente(nombreArchivo, { conPieza = 
   wi.columns = [{ width: 120 }];
   [['Etapas por validar — ' + nombreCliente, 'titulo'], [''],
     ['Fecha de generación: ' + new Date().toLocaleDateString('es-CO'), ''], [''],
-    ['Este archivo tiene tres hojas:', 'negrita'], [''],
+    ['Este archivo tiene cuatro hojas:', 'negrita'], [''],
+    ['HOJA «Resumen por proceso» — ' + new Set(etapasContrato.map(e => e.contrato + '|' + e.radicado)).size + ' proceso(s)', 'azul'],
+    ['Una fila por proceso, con sus etapas en columnas: ✓ = etapa por cobrar; si ya se cobró, el número de la factura. A la derecha, el enlace a la pieza que demuestra cada etapa por cobrar y el enlace al contrato.', ''], [''],
     ['HOJA «1 Con pieza» — ' + conPieza.length + ' etapa(s)', 'verde'],
     ['Son etapas del contrato que YA tienen asociada la pieza que las demuestra (por ejemplo, la contestación, el auto admisorio o la sentencia). Son las que estamos listos para cobrar, por lo que les solicitamos la orden de compra. Les pedimos confirmar que la etapa sí ocurrió.', ''], [''],
     ['HOJA «2 En espera» — ' + enEspera.length + ' etapa(s)', 'naranja'],
@@ -49,6 +51,46 @@ export async function generarExcelValidacionCliente(nombreArchivo, { conPieza = 
     else if(e === 'naranja') r.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFB3590A' } };
     else if(e === 'azul') r.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF1F4E79' } };
   });
+  // Hoja «Resumen por proceso» (2026-12-14, pedido del usuario): una fila por proceso/contrato, las etapas en columnas (✓ = por cobrar; si ya se cobró, el número de la factura) y los enlaces a la pieza y al contrato.
+  {
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9% ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const ORDEN = ['entrega poder demanda', 'entrega poder', 'entrega de poder', 'radicacion conciliacion', 'audiencia de conciliacion', 'radicacion demanda', 'admision', 'reforma', 'contestacion', 'radicacion de contestacion', 'pro frente', 'pronunciamiento', 'oposicion', 'auto de pruebas', 'aud art', 'audiencia', 'acta', 'sentencia 1ra', 'recurso', 'sentencia 2da', '% '];
+    const posicion = e => { const n = norm(e); const i = ORDEN.findIndex(k => n.startsWith(k) || n.includes(k)); return i < 0 ? 99 : i; };
+    const filasProc = new Map();
+    etapasContrato.forEach(f => { const k = f.contrato + '|' + f.radicado; if(!filasProc.has(k)) filasProc.set(k, { entidad: f.entidad, cliente: f.cliente, radicado: f.radicado, completo: f.completo, contrato: f.contrato, linkContrato: f.linkContrato || '', etapas: [] }); filasProc.get(k).etapas.push(f); });
+    const nombresEtapas = [...new Set(etapasContrato.map(f => f.etapa))].sort((a, b) => posicion(a) - posicion(b) || String(a).localeCompare(String(b), 'es'));
+    const ws = wb.addWorksheet('Resumen por proceso', { properties: { tabColor: { argb: 'FF1F4E79' } } });
+    const maxPiezas = Math.min(3, Math.max(1, ...[...filasProc.values()].map(p => p.etapas.filter(e => /^Por cobrar/.test(e.estado) && e.piezaUrl).length)));
+    const colsBase = [{ header: 'Entidad', width: 22 }, { header: 'Cliente', width: 30 }, { header: 'Proceso (número corto)', width: 22 }, { header: 'Radicado completo', width: 26 }, { header: 'Contrato', width: 22 }];
+    ws.columns = [...colsBase, ...nombresEtapas.map(e => ({ header: e, width: 17 })), ...Array.from({ length: maxPiezas }, (_, i) => ({ header: maxPiezas > 1 ? 'Pieza de la etapa por cobrar ' + (i + 1) : 'Pieza de la etapa por cobrar', width: 44 })), { header: 'Contrato (documento)', width: 26 }];
+    ws.getRow(1).eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_ENCABEZADO } }; cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }; cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
+    ws.getRow(1).height = 48; ws.views = [{ state: 'frozen', xSplit: 5, ySplit: 1 }];
+    const relleno = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+    const enlace = (cell, texto, url) => { cell.value = { text: texto, hyperlink: url }; cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF0563C1' }, underline: true }; };
+    [...filasProc.values()].forEach(p => {
+      const r = ws.addRow([p.entidad, p.cliente, p.radicado, p.completo, p.contrato]);
+      r.alignment = { vertical: 'top', wrapText: true };
+      nombresEtapas.forEach((nom, i) => {
+        const c = r.getCell(6 + i); c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        const es = p.etapas.filter(e => e.etapa === nom); if(!es.length) return;
+        const partes = es.map(e => /^Por cobrar/.test(e.estado) ? (e.estado === 'Por cobrar - en espera' ? '✓ (en espera)' : '✓') : e.estado === 'Cobrada' ? 'Factura ' + (e.factura || '—') : e.estado === 'Con orden de compra - falta factura' ? (e.orden || 'Orden') + ' (falta factura)' : e.estado === 'No aplica' ? 'No aplica' : 'Sin valor');
+        c.value = partes.join(' / ');
+        const ee = es[0];
+        if(/^Por cobrar/.test(ee.estado)){ c.fill = relleno(ee.estado === 'Por cobrar - con pieza asociada' ? 'FFC6E7CF' : ee.estado === 'Por cobrar - en espera' ? 'FFFFE5C4' : 'FFFFF8E1'); c.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF1B6B3A' } }; }
+        else if(ee.estado === 'Cobrada'){ c.fill = relleno('FFD5EBDC'); }
+        else if(ee.estado === 'Con orden de compra - falta factura'){ c.fill = relleno('FFDCE9F7'); }
+        else c.font = { name: 'Calibri', size: 10, color: { argb: 'FF808080' } };
+      });
+      p.etapas.filter(e => /^Por cobrar/.test(e.estado) && e.piezaUrl).slice(0, maxPiezas).forEach((e, i) => enlace(r.getCell(6 + nombresEtapas.length + i), e.etapa + ': ' + e.pieza, e.piezaUrl));
+      const cc = r.getCell(6 + nombresEtapas.length + maxPiezas);
+      if(p.linkContrato) enlace(cc, p.contrato || 'Abrir el contrato', p.linkContrato); else { cc.value = 'Sin documento vinculado'; cc.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF808080' } }; }
+    });
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 5 + nombresEtapas.length + maxPiezas + 1 } };
+    ws.addRow([]);
+    const lg = ws.addRow(['Cómo leerla: ✓ = etapa por cobrar (verde: ya tiene la pieza asociada; amarillo: falta validarla; naranja: en espera, no ha ocurrido). «Factura N» = ya se cobró con esa factura. Celda vacía = el contrato no tiene esa etapa.']);
+    lg.font = { italic: true, size: 10 };
+    if(!filasProc.size){ const r = ws.addRow(['No hay procesos para mostrar.']); r.font = { italic: true }; }
+  }
   const comunes = f => ({ en: f.entidad, cl: f.cliente, pr: f.radicado, co: f.completo, de: f.despacho, es: f.estadoProceso, et: f.etapa, ct: f.contrato });
   const colsComunes = [{ header: 'N.º', key: 'n', width: 6 }, { header: 'Entidad', key: 'en', width: 22 }, { header: 'Cliente', key: 'cl', width: 34 }, { header: 'Proceso (número corto)', key: 'pr', width: 24 }, { header: 'Radicado completo', key: 'co', width: 28 },
     { header: 'Despacho / juzgado', key: 'de', width: 34 }, { header: 'Estado del proceso', key: 'es', width: 14 }, { header: 'Etapa', key: 'et', width: 24 }, { header: 'Contrato', key: 'ct', width: 24 }];
