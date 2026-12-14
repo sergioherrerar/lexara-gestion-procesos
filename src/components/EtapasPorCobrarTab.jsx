@@ -101,7 +101,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   const claveObs = x => claveValidacionCobro(x.fp.Contrato, x.etapa);
   const esColmedica = x => !!x.proceso && esOrdenGrupoColmedica({ RazonSocial: x.proceso.Cliente, Entidad: x.proceso.Entidad }, null);
   const enEsperaColmedica = pendientes.filter(x => { const o = observaciones[claveObs(x)]; return esColmedica(x) && o && o.enEspera && !o.noAplica; });
-  const conPiezaColmedica = pendientes.filter(x => { const o = observaciones[claveObs(x)]; return esColmedica(x) && !(o && (o.enEspera || o.noAplica)) && !!validaciones[claveObs(x)]; });
+  const conPiezaColmedica = pendientes.filter(x => { const o = observaciones[claveObs(x)]; return esColmedica(x) && !(o && (o.enEspera || o.noAplica)) && !!(validaciones[claveObs(x)] || {}).pieza; });
   async function descargarExcelColmedica(){
     if(!pendientes.some(esColmedica)){ notify?.('No hay etapas del Grupo Colmédica con pieza asociada ni en espera.', 'info'); return; }
     try{
@@ -137,7 +137,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
           else if(!pend) estado = 'Sin valor - no se cobra';   // etapa con valor 0 en la forma de pago
           else if(ob.noAplica) estado = 'No aplica';
           else if(ob.enEspera) estado = 'Por cobrar - en espera';
-          else if(v) estado = 'Por cobrar - con pieza asociada';
+          else if(v && v.pieza) estado = 'Por cobrar - con pieza asociada';
           else estado = 'Por cobrar - sin validar';
           if(estado.startsWith('Por cobrar')) hayFilas = true;
           const fechaF = fac ? (fechaFromPartes(fac.Dia, fac.Mes, fac.Anio) || fac.Fecha || '') : '';
@@ -473,7 +473,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
                       {r.estado === 'sin-evidencia' && <><span className="badge badge-gris">Sin evidencia todavía</span><br /><span className="rama-res-suave">Se busca: {r.nombre}</span></>}
                       {(r.estado === 'manual') && <><span className="badge badge-gris">A mano</span><br /><span className="rama-res-suave">Esta etapa no se puede detectar sola.</span></>}
                       {r.estado === 'sin-proceso' && <span className="badge badge-gris">Sin proceso</span>}
-                      {(() => { const v = validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; return v ? <div style={{ marginTop: 6 }}><span className="badge badge-verde">Validada por {v.certificadoPor || 'el abogado'}</span><br /><span className="rama-res-suave">{String(v.fecha || '').split('-').reverse().join('-')} · pieza: {v.pieza && v.pieza.webUrl ? <a href={v.pieza.webUrl} target="_blank" rel="noopener noreferrer">{v.pieza.nombre}</a> : (v.pieza && v.pieza.nombre)}</span></div> : null; })()}
+                      {(() => { const v = validaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; return v ? <div style={{ marginTop: 6 }}><span className="badge badge-verde">Validada por {v.certificadoPor || 'el abogado'}</span><br /><span className="rama-res-suave">{String(v.fecha || '').split('-').reverse().join('-')} · {v.manual ? 'marcada a mano: ' + (v.motivo || '') : <>pieza: {v.pieza && v.pieza.webUrl ? <a href={v.pieza.webUrl} target="_blank" rel="noopener noreferrer">{v.pieza.nombre}</a> : (v.pieza && v.pieza.nombre)}</>}</span></div> : null; })()}
                       {obs && !editando && (obs.texto || obs.enEspera || obs.noAplica) && <div style={{ marginTop: 6, padding: '6px 8px', borderLeft: '3px solid #e0a030', background: '#fff8e8', borderRadius: 4, whiteSpace: 'pre-wrap' }}><strong>Observación:</strong> {obs.texto || <em>(sin texto)</em>}<br /><span className="rama-res-suave">{[obs.por, dma(obs.fecha)].filter(Boolean).join(' · ')}{obs.noAplica ? ' · no aplica' : obs.enEspera ? ' · en espera' : ''}</span></div>}
                       {editando && (
                         <div style={{ marginTop: 6 }}>
@@ -507,7 +507,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
           )}
         </>
       )}
-      {validando && <ValidarEtapaModal liveMode={liveMode} item={validando.item} resultado={validando.resultado} config={config} miNombre={miNombre} pendientes={pendientesDelPortal} onCrearPendiente={onCrearPendiente} notify={notify} onGuardado={v => setValidaciones(prev => ({ ...prev, [claveValidacionCobro(v.contrato, v.etapa)]: v }))} onCerrar={() => setValidando(null)} />}
+      {validando && <ValidarEtapaModal liveMode={liveMode} item={validando.item} resultado={validando.resultado} validacion={validaciones[claveValidacionCobro(validando.item.fp.Contrato, validando.item.etapa)]} config={config} miNombre={miNombre} pendientes={pendientesDelPortal} onCrearPendiente={onCrearPendiente} notify={notify} onGuardado={v => setValidaciones(prev => ({ ...prev, [claveValidacionCobro(v.contrato, v.etapa)]: v }))} onCerrar={() => setValidando(null)} />}
     </div>
   );
 }

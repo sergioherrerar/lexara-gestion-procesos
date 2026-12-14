@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (328)
+- **Etapas por cobrar: marcar la etapa a mano y mejor sugerencia de la pieza.** En «Validar la etapa» ahora hay «Marcarla a mano» para cuando el portal no detecta la etapa o la pieza no está en la carpeta: se escribe qué demuestra que ya pasó, se certifica y se crea el pendiente de solicitar la orden de compra; la fila queda «Validada… marcada a mano» y, en Administración, se habilitan los botones «Orden de compra» y «Factura». Al volver a validar, queda marcada la pieza certificada antes, y para «Sentencia 2da» o «1ra» se sugiere la sentencia de la instancia correcta (nunca la de la otra). Las etapas marcadas a mano no cuentan como «con pieza asociada» en el Excel Colmédica.
+
 ## 2026-12-14 (327)
 - **Etapas por cobrar: una etapa con valor 0 ya no cuenta como por cobrar.** Un contrato de un solo salario (como el 2022-00011) dejaba nombres de etapa sueltos con valor 0 y el portal los trataba como etapas por cobrar. Ahora esas etapas (valor 0 en salarios o en porcentaje) no salen en la lista, ni en los totales, ni en la campana, ni en los Excel; arriba de la lista aparece «N etapas con valor 0 no se cuentan (ver cuáles)» con acceso a cada forma de pago por si a alguna le falta el valor. En el Excel Colmédica (hoja 3) salen como «Sin valor - no se cobra». Los pendientes de orden de compra de esas etapas se quitan solos con la limpieza automática.
 
