@@ -2272,16 +2272,17 @@ export function useLexaraApp(){
         const list = listByKey(listKey);
         try{
           await Graph.graphFetch(`/sites/${list.siteId || siteId}/lists/${list.listId}/items/${item._graphId || item.id}`, { method:"DELETE" });
-        }catch(err){ console.error(err); notify("No se pudo eliminar en SharePoint: " + Graph.mensajeError(err), 'error'); setSaving(false); return; }
+        }catch(err){ console.error(err); notify("No se pudo eliminar en SharePoint: " + Graph.mensajeError(err), 'error'); setSaving(false); return false; }
         setSaving(false);
       }
       setItemsState(prev => prev.filter(i => i.id !== id));
       if(hooks.afterEliminar){ Promise.resolve(hooks.afterEliminar(id, item)).catch(err => { console.error(err); notify("Se eliminó, pero no se pudo quitar del calendario: " + Graph.mensajeError(err), 'error'); }); }
+      return true;
     }
     function eliminar(id){
       requestConfirm("¿Eliminar este registro? Esta acción no se puede deshacer.", () => performEliminar(id));
     }
-    return { crear, editar, eliminar };
+    return { crear, editar, eliminar, eliminarSinPreguntar: performEliminar };
   }
   const crudProveedoresGastos = crudGastos('proveedoresGastos', proveedoresGastos, setProveedoresGastos);
   const crudCuentasCobroGastos = crudGastos('cuentasCobroGastos', cuentasCobroGastos, setCuentasCobroGastos);
@@ -2424,6 +2425,8 @@ export function useLexaraApp(){
   }
   const editarPendiente = crudPendientes.editar;
   const eliminarPendiente = crudPendientes.eliminar;
+  // Sin pregunta de confirmación: solo para la limpieza automática de «Etapas por cobrar» (pendientes de orden de compra de etapas que ya no están por cobrar).
+  const eliminarPendienteSinPreguntar = crudPendientes.eliminarSinPreguntar;
 
   // "Programar un evento diferente a las audiencias y términos" desde el
   // mini calendario de la cabecera (2026-09-15, pedido explícito del
@@ -2467,7 +2470,7 @@ export function useLexaraApp(){
     audiencias, terminos, pendientes,
     crearAudiencia, editarAudiencia, eliminarAudiencia,
     crearTermino, editarTermino, eliminarTermino,
-    crearPendiente, editarPendiente, eliminarPendiente, asignarPagosAGerencia, generarPendientesMensuales,
+    crearPendiente, editarPendiente, eliminarPendiente, eliminarPendienteSinPreguntar, asignarPagosAGerencia, generarPendientesMensuales,
     crearEventoCalendarioPersonalizado, listarOtrosEventosDelMes,
     currentFilter, setFilter: setCurrentFilter, searchQuery, setSearchQuery: setSearchQuery,
     onSearch: setSearchQuery,

@@ -12,7 +12,7 @@ import { useOrdenesEstado } from '../hooks/useOrdenesEstado';
 import { ordenesVigentes } from '../lib/ordenesCompraGestion';
 import { procesosDeCorreo } from '../lib/ramaResumen';
 import { etiquetaEtapa } from '../lib/propuestaServicios';
-import { hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
+import { pendientesObsoletosDeCobro, hashTexto, smmlvDelAnio, etapasConOrdenSinFactura, etapasDeContratosMensuales, CONTRATOS_MENSUALES, etapasSinCobrar, reglaDeEtapa, detectarEnActuaciones, detectarEnHistorico, detectarPoderEnCorreos, borradorDeCobro } from '../lib/etapasPorCobrar';
 
 // «Etapas por cobrar» (2026-11-27, pedido del usuario). En Informes se REVISA (qué etapas de las formas de pago ya pasaron y todavía no tienen factura ni orden de compra) y en Administración, además,
 // se GENERA la orden de compra o la factura de esa etapa (abre el borrador ya lleno; no se guarda hasta «Guardar cambios»). Se revisan todos los procesos que tienen etapas sin cobrar. Es una pista con su evidencia:
@@ -44,7 +44,7 @@ function EnlacesProceso({ proceso }){
   );
 }
 
-export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente }){
+export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formasPago, facturas, ordenesCompra: ordenesTodas, clientes, config, liveMode, notify, canWrite, onAbrirBorradorOrdenCompra, onAbrirBorradorFactura, onAbrirProceso, onAbrirFormaPago, miNombre, pendientes: pendientesDelPortal, onCrearPendiente, onQuitarPendienteAuto }){
   const admin = modo === 'administracion';
   // Las órdenes de compra ANULADAS no cuentan (ni como cobradas ni como «con orden, sin factura»); de las vigentes se muestra cuándo se pidió el correo de solicitud.
   const { estado: estadoOrdenes } = useOrdenesEstado();
@@ -315,6 +315,23 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
     pendientes.forEach(x => { const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; if(o && o.noAplica) r[x.clave] = { ...(r[x.clave] || {}), estado: 'no-aplica', antes: (r[x.clave] || {}).estado }; else if(o && o.enEspera && r[x.clave]) r[x.clave] = { ...r[x.clave], estado: 'en-espera', antes: r[x.clave].estado }; });
     return r;
   }, [resultados, observaciones, pendientes]);
+
+  // Limpieza automática (2026-12-14, pedido del usuario): si una etapa ya no está por cobrar (se cobró, tiene orden de compra, se marcó «No aplica» o se corrigió cómo estaba escrita en la forma de pago), el pendiente
+  // «Solicitar orden de compra…» que había quedado en Vencimientos y en la campana se elimina solo. Las certificaciones (pieza) se conservan: la orden de compra las usa como anexo.
+  const yaQuitados = useRef(new Set());
+  useEffect(() => {
+    if(!liveMode || !canWrite || !onQuitarPendienteAuto || cache === undefined) return;
+    if(!(procesos || []).length || !(formasPago || []).length || !(pendientesDelPortal || []).length) return;   // datos a medias: no se decide nada
+    const porCobrar = pendientes.filter(x => !(observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {}).noAplica);
+    const sobran = pendientesObsoletosDeCobro({ pendientesPortal: pendientesDelPortal, porCobrar, procesos, etiquetaEtapa }).filter(q => !yaQuitados.current.has(q.id));
+    if(!sobran.length) return;
+    sobran.forEach(q => yaQuitados.current.add(q.id));
+    (async () => {
+      let n = 0;
+      for(const q of sobran){ try{ if(await onQuitarPendienteAuto(q.id)) n++; }catch(e){ console.error(e); } }
+      if(n) notify?.(n === 1 ? 'Se quitó 1 pendiente de orden de compra de una etapa que ya no está por cobrar: «' + sobran[0].Pendiente + '».' : 'Se quitaron ' + n + ' pendientes de orden de compra de etapas que ya no están por cobrar (ya se cobraron, tienen orden de compra, no aplican o cambió la forma de pago).', 'info');
+    })();
+  }, [liveMode, canWrite, cache, pendientes, observaciones, pendientesDelPortal, procesos, formasPago]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const [ocultarTerminados, setOcultarTerminados] = useState(false);
   const esNoAplica = x => !!(observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {}).noAplica;

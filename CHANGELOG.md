@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (326)
+- **Etapas por cobrar: el pendiente «Solicitar orden de compra…» se quita solo cuando la etapa ya no está por cobrar.** Al abrir la pestaña (y cuando cambian las formas de pago, facturas u órdenes), el portal compara esos pendientes con las etapas que siguen por cobrar y elimina los de etapas que ya se cobraron, ya tienen orden de compra, se marcaron «No aplica» o cuyo nombre se corrigió en la forma de pago (el pendiente viejo quedaba con la etapa mal escrita). Avisa cuántos quitó y también borra su evento del calendario. Solo toca pendientes vigentes creados por «Validar la etapa»; no toca los hechos a mano ni los terminados, y no decide nada si los datos están a medias. Las certificaciones (pieza) se conservan porque la orden de compra las usa como anexo.
+
 ## 2026-12-14 (325)
 - **Excel Colmédica más claro, en tres hojas.** «1 Con pieza»: las etapas que ya tienen la pieza asociada (validadas con «Validar la etapa»), listas para solicitar la orden de compra, con la pieza, lo detectado y quién la validó. «2 En espera»: las que el equipo dejó en espera, con su nota. «3 Cobro por contrato»: todas las etapas de cada contrato en orden, con las ya cobradas (número y fecha de la factura), las que tienen orden de compra y falta la factura, las por cobrar (con pieza, en espera o sin validar) y la marca «► SIGUIENTE POR COBRAR». Cada hoja lleva su lista desplegable de confirmación y comentarios para Colmédica; sin valores ni salarios.
 

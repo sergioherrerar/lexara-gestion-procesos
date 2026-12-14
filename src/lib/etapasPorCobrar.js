@@ -253,6 +253,21 @@ const diasDesdeISO = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); 
  *  · «Orden sin facturar»: órdenes de compra que llevan más de 20 días sin factura → para Administración (responsable «Soporte»).
  * pendientes = etapasSinCobrar(...); sinFacturar = etapasConOrdenSinFactura(...); cache = lo guardado de la última revisión; validaciones = las certificaciones del abogado.
  */
+// Pendientes «Solicitar orden de compra del proceso X por la etapa Y» (se crean con «Validar la etapa»): cuando la etapa ya no está por cobrar (ya tiene factura u orden de compra, se marcó «No aplica» o la forma de pago
+// cambió —por ejemplo se corrigió cómo estaba escrita la etapa—) el pendiente deja de tener sentido. Esta función devuelve los que hay que quitar. Solo toca los vigentes creados por esa función (texto + observación
+// «Etapas por cobrar»); si el proceso no está cargado (datos a medias) no decide nada.
+export const PREFIJO_PENDIENTE_OC = 'Solicitar orden de compra del proceso ';
+export const textoPendienteOC = (radicado, etiqueta) => PREFIJO_PENDIENTE_OC + (radicado || '') + ' por la etapa ' + etiqueta;
+export function pendientesObsoletosDeCobro({ pendientesPortal, porCobrar, procesos, etiquetaEtapa }){
+  const activos = new Set((porCobrar || []).filter(x => x.proceso).map(x => textoPendienteOC(x.proceso.Radicado, etiquetaEtapa(x.etapa))));
+  const radicados = new Set((procesos || []).map(p => String(p.Radicado || '')));
+  return (pendientesPortal || []).filter(q => {
+    const t = String(q.Pendiente || '');
+    if(q.Estado === 'Terminado' || !t.startsWith(PREFIJO_PENDIENTE_OC) || !/etapas por cobrar/i.test(String(q.Observacion || '')) || activos.has(t)) return false;
+    const i = t.indexOf(' por la etapa ');
+    return i > 0 && radicados.has(t.slice(PREFIJO_PENDIENTE_OC.length, i));
+  });
+}
 export function filasDeCobros({ cache, validaciones, observaciones, pendientes, sinFacturar, claveValidacion, etiquetaEtapa, fechaOrden, hoyISO }){
   const filas = [];
   (pendientes || []).forEach(x => {
