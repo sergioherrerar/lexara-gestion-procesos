@@ -74,6 +74,8 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
 
   const pendientes = useMemo(() => etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto }), [formasPago, facturas, ordenesCompra, procesos]);
   const conProceso = pendientes.filter(x => x.proceso);
+  // Etapas con valor 0 en la forma de pago: no se cuentan como por cobrar, pero se listan para que se pueda revisar si falta el valor.
+  const sinValor = useMemo(() => etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto, sinValor: true }), [formasPago, facturas, ordenesCompra, procesos]);
   // Etapas con orden de compra y todavía sin factura (plata autorizada que falta facturar) y selector de vista.
   const sinFacturar = useMemo(() => etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto }), [formasPago, facturas, ordenesCompra, procesos]);
   const [vistaCobro, setVistaCobro] = useState('porCobrar');   // 'porCobrar' | 'sinFacturar'
@@ -132,6 +134,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
           let estado;
           if(fac || guardada) estado = 'Cobrada';
           else if(ords.length) estado = 'Con orden de compra - falta factura';
+          else if(!pend) estado = 'Sin valor - no se cobra';   // etapa con valor 0 en la forma de pago
           else if(ob.noAplica) estado = 'No aplica';
           else if(ob.enEspera) estado = 'Por cobrar - en espera';
           else if(v) estado = 'Por cobrar - con pieza asociada';
@@ -402,6 +405,13 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       </div>
       {fase === 'rama' && progreso.total > 0 && <div className="cob-barra" role="progressbar" aria-valuemin={0} aria-valuemax={progreso.total} aria-valuenow={progreso.hecho}><span style={{ width: Math.round(progreso.hecho / progreso.total * 100) + '%' }} /></div>}
       {error && <div className="rama-error" role="alert" style={{ marginTop: 10 }}><strong>Atención.</strong> {error}</div>}
+      {sinValor.length > 0 && (
+        <details className="rama-res-suave" style={{ margin: '0 0 10px' }}>
+          <summary>{sinValor.length} {sinValor.length === 1 ? 'etapa con valor 0 no se cuenta' : 'etapas con valor 0 no se cuentan'} como por cobrar (ver cuáles)</summary>
+          <ul style={{ margin: '6px 0 0 18px' }}>{sinValor.map(x => <li key={x.clave}>{x.proceso ? <button type="button" className="celda-enlace" onClick={() => onAbrirProceso?.(x.proceso.id)}>{x.proceso.Radicado}</button> : 'sin proceso'} · {x.fp.Contrato || '(sin contrato)'} · <button type="button" className="celda-enlace" onClick={() => onAbrirFormaPago?.(x.fp.id)} title="Abrir la forma de pago: si la etapa sí se cobra, escriba su valor">{etiquetaEtapa(x.etapa)}</button></li>)}</ul>
+          <p style={{ margin: '4px 0 0' }}>Si alguna sí se cobra, abra su forma de pago y escriba el valor: vuelve a contarse sola.</p>
+        </details>
+      )}
       {!pendientes.length && <div className="empty-state" style={{ marginTop: 12 }}>Todas las etapas de las formas de pago ya tienen factura u orden de compra.</div>}
       {(cache || estadisticas) && !fase && (
         <p className="rama-res-suave" style={{ margin: '4px 0 8px' }}>

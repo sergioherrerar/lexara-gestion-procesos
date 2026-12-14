@@ -157,8 +157,12 @@ export function etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe){
   return salida;
 }
 export const cubreEtapaDeContrato = (doc, etapa, fp, parseMonto, smmlvDe) => cubreEtapa(doc, etapa) || etapasCubiertasPorValor(doc, fp, parseMonto, smmlvDe).has(claveEtapa(etapa));
-/** Las etapas de las formas de pago que todavía NO se han cobrado: sin número de factura guardado y sin factura ni orden de compra con el mismo contrato y etapa. */
-export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe }){
+/**
+ * Las etapas de las formas de pago que todavía NO se han cobrado: sin número de factura guardado y sin factura ni orden de compra con el mismo contrato y etapa.
+ * Una etapa con valor 0 (en salarios o en porcentaje) NO se cuenta como por cobrar (2026-12-14, pedido del usuario: un contrato de un solo salario, p. ej. 2022-00011, dejaba nombres de etapa sueltos con valor 0 y el portal
+ * los trataba como etapas por cobrar). Con { sinValor: true } devuelve justamente esas, para poder mostrarlas aparte.
+ */
+export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe, sinValor = false }){
   const salida = [];
   (formasPago || []).forEach(fp => {
     if(esContratoMensual(fp.Contrato)) return;   // sus etapas van incluidas en la mensualidad
@@ -171,6 +175,7 @@ export function etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos,
         || (ordenesCompra || []).some(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto, smmlvDe));
       if(cobrada) return;
       const valor = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
+      if((valor > 0) === sinValor) return;   // normal: solo las que tienen valor; sinValor: solo las de valor 0
       // Cuota de éxito («% Por Sentencia»…): el valor es un porcentaje, no salarios mínimos: no se suma como salarios.
       const esPorcentaje = /^\s*%/.test(etapa);
       const salarios = esPorcentaje ? 0 : valor;

@@ -76,7 +76,7 @@ export async function generarExcelValidacionCliente(nombreArchivo, { conPieza = 
   hoja('2 En espera', 'FFB3590A', [...colsComunes, { header: 'Lo que vemos en el proceso', key: 'ob', width: 60 }, { header: '¿Confirma que la etapa aún no ha ocurrido?', key: 'cf', width: 26 }, { header: 'Comentarios de ' + nombreCliente, key: 'cm', width: 46 }],
     enEspera, f => ({ ob: f.observacion || COMUN }), OPC2);
   // Hoja 3: todas las etapas de cada contrato, en orden, con su estado de cobro (y la factura de las ya cobradas) y la SIGUIENTE por cobrar.
-  const COLOR_ESTADO = { 'Cobrada': 'FFD5EBDC', 'Con orden de compra - falta factura': 'FFDCE9F7', 'Por cobrar - con pieza asociada': 'FFC6E7CF', 'Por cobrar - en espera': 'FFFFE5C4', 'No aplica': 'FFEDEDED', 'Por cobrar - sin validar': 'FFFFF8E1' };
+  const COLOR_ESTADO = { 'Cobrada': 'FFD5EBDC', 'Con orden de compra - falta factura': 'FFDCE9F7', 'Por cobrar - con pieza asociada': 'FFC6E7CF', 'Por cobrar - en espera': 'FFFFE5C4', 'No aplica': 'FFEDEDED', 'Sin valor - no se cobra': 'FFEDEDED', 'Por cobrar - sin validar': 'FFFFF8E1' };
   const w3 = wb.addWorksheet('3 Cobro por contrato', { properties: { tabColor: { argb: 'FF1F4E79' } } });
   encabezar(w3, [{ header: 'Entidad', key: 'en', width: 22 }, { header: 'Cliente', key: 'cl', width: 34 }, { header: 'Proceso (número corto)', key: 'pr', width: 24 }, { header: 'Radicado completo', key: 'co', width: 28 }, { header: 'Contrato', key: 'ct', width: 24 },
     { header: 'N.º de etapa', key: 'ne', width: 8 }, { header: 'Etapa', key: 'et', width: 26 }, { header: 'Estado de cobro', key: 'es', width: 32 }, { header: 'N.º de factura', key: 'fa', width: 14 }, { header: 'Fecha de la factura', key: 'ff', width: 14 },

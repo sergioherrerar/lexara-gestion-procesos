@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (327)
+- **Etapas por cobrar: una etapa con valor 0 ya no cuenta como por cobrar.** Un contrato de un solo salario (como el 2022-00011) dejaba nombres de etapa sueltos con valor 0 y el portal los trataba como etapas por cobrar. Ahora esas etapas (valor 0 en salarios o en porcentaje) no salen en la lista, ni en los totales, ni en la campana, ni en los Excel; arriba de la lista aparece «N etapas con valor 0 no se cuentan (ver cuáles)» con acceso a cada forma de pago por si a alguna le falta el valor. En el Excel Colmédica (hoja 3) salen como «Sin valor - no se cobra». Los pendientes de orden de compra de esas etapas se quitan solos con la limpieza automática.
+
 ## 2026-12-14 (326)
 - **Etapas por cobrar: el pendiente «Solicitar orden de compra…» se quita solo cuando la etapa ya no está por cobrar.** Al abrir la pestaña (y cuando cambian las formas de pago, facturas u órdenes), el portal compara esos pendientes con las etapas que siguen por cobrar y elimina los de etapas que ya se cobraron, ya tienen orden de compra, se marcaron «No aplica» o cuyo nombre se corrigió en la forma de pago (el pendiente viejo quedaba con la etapa mal escrita). Avisa cuántos quitó y también borra su evento del calendario. Solo toca pendientes vigentes creados por «Validar la etapa»; no toca los hechos a mano ni los terminados, y no decide nada si los datos están a medias. Las certificaciones (pieza) se conservan porque la orden de compra las usa como anexo.
 
