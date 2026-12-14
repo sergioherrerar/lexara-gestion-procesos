@@ -21,7 +21,8 @@ const CHIPS = [['todas', 'Todas'], ['sin', 'Sin factura'], ['con', 'Con factura'
 export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, facturas, formasPago, searchQuery, onOpenOrdenCompra, onCreateOrdenCompra, onDuplicateOrdenCompra, onPrintOrdenCompra, printingId, onCrearCorreo, generandoCorreoId, onActualizar, actualizando, onCreateFacturaFromOrdenCompra, onAbrirBorradorOrdenCompra, requestConfirm, notify, config, liveMode, canWrite = true, miNombre }){
   const { filters, setFilter, clearFilters, rowMatches, hasActiveFilters } = useColumnFilters();
   const { sort, setSortKey, sortRows } = useColumnSort();
-  const { estado, anular, restaurar } = useOrdenesEstado();
+  const { estado, anular, restaurar, ponerFacturaManual, quitarFacturaManual } = useOrdenesEstado();
+  const [facturaManual, setFacturaManual] = useState(null);   // { oc, valor, guardando } — ventana para escribir a mano el número de la factura
   const [chip, setChip] = useState('todas');
   const [desdeEtapa, setDesdeEtapa] = useState(false);
   const [generandoExcel, setGenerandoExcel] = useState(false);
@@ -78,6 +79,17 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
     try{ await restaurar(id); notify?.('Orden restaurada: vuelve a contar como una orden vigente.', 'success'); }
     catch(err){ console.error(err); notify?.('Se restauró en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); }
   }
+  async function guardarFacturaManual(){
+    const { oc, valor } = facturaManual; const num = String(valor || '').trim();
+    if(!num){ notify?.('Escriba el número de la factura.', 'info'); return; }
+    setFacturaManual(m => ({ ...m, guardando: true }));
+    try{ await ponerFacturaManual(oc.id, num, quien); notify?.('Quedó la factura ' + num + ' en la orden ' + ordenCompraNumero(oc) + ' (escrita a mano, para todo el equipo).', 'success'); setFacturaManual(null); }
+    catch(err){ console.error(err); notify?.('Quedó en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); setFacturaManual(null); }
+  }
+  async function quitarFacturaDeOrden(oc){
+    try{ await quitarFacturaManual(oc.id); notify?.('Se quitó el número escrito a mano: la orden vuelve al cruce automático.', 'success'); setFacturaManual(null); }
+    catch(err){ console.error(err); notify?.('Se quitó en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); setFacturaManual(null); }
+  }
   async function descargarExcel(){
     setGenerandoExcel(true);
     try{
@@ -104,6 +116,7 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
     if(f.factura) return (
       <>
         {facturaNumero(f.factura)}
+        {f.metodo === 'Manual' && <span className="badge badge-gris" style={{marginLeft:6}} title={'Número escrito a mano' + (estado.facturasManuales && estado.facturasManuales[f.oc.id] && estado.facturasManuales[f.oc.id].por ? ' por ' + estado.facturasManuales[f.oc.id].por : '')}>a mano</span>}
         {f.dudoso && <span className="badge badge-amarillo" style={{marginLeft:6}} title={textoCruce(f.metodo) + ' — revísala'}>≈</span>}
         {fechaDeRegistro(f.factura) && <div className="save-hint" style={{margin:0}}>{fmtDate(fechaDeRegistro(f.factura))}</div>}
       </>
@@ -118,7 +131,7 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
         <IconButton icon="edit" variant="edit" label="Ver / editar orden de compra" onClick={e => { e.stopPropagation(); onOpenOrdenCompra(oc.id); }} />
         {onCrearCorreo && <IconButton icon="mail" variant="mail" label="Crear correo de solicitud de orden de compra (con copia a Gerencia)" spinning={generandoCorreoId === 'ordenCompra:' + oc.id} onClick={e => { e.stopPropagation(); onCrearCorreo(oc); }} />}
         <IconButton icon="pdf" variant="pdf" label="Guardar orden de compra en PDF" spinning={printingId===oc.id} onClick={e => { e.stopPropagation(); onPrintOrdenCompra(oc.id); }} />
-        <MasAcciones items={[{ texto: 'Duplicar la orden', onClick: () => onDuplicateOrdenCompra(oc.id) }, { texto: 'Generar factura con estos datos', onClick: () => onCreateFacturaFromOrdenCompra(oc.id) }, { texto: 'Anular la orden', oculto: !canWrite || !!f.anulada, onClick: () => anularOrden(oc.id) }, { texto: 'Restaurar la orden', oculto: !canWrite || !f.anulada, onClick: () => restaurarOrden(oc.id) }]} etiqueta="Más acciones de esta orden de compra" />
+        <MasAcciones items={[{ texto: 'Duplicar la orden', onClick: () => onDuplicateOrdenCompra(oc.id) }, { texto: 'Generar factura con estos datos', onClick: () => onCreateFacturaFromOrdenCompra(oc.id) }, { texto: f.metodo === 'Manual' ? 'Cambiar el número de factura escrito a mano' : 'Escribir el número de la factura a mano', oculto: !canWrite || !!f.anulada, onClick: () => setFacturaManual({ oc, valor: f.metodo === 'Manual' && f.factura ? String(facturaNumero(f.factura)) : '', guardando: false }) }, { texto: 'Quitar el número de factura escrito a mano', oculto: !canWrite || f.metodo !== 'Manual', onClick: () => quitarFacturaDeOrden(oc) }, { texto: 'Anular la orden', oculto: !canWrite || !!f.anulada, onClick: () => anularOrden(oc.id) }, { texto: 'Restaurar la orden', oculto: !canWrite || !f.anulada, onClick: () => restaurarOrden(oc.id) }]} etiqueta="Más acciones de esta orden de compra" />
       </div>
     );
   };
@@ -217,6 +230,20 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
         {!sortedRows.length && <div className="empty-state empty-state-compact">No se encontraron órdenes de compra con ese criterio.</div>}
       </div>
 
+      {facturaManual && (
+        <div className="confirm-overlay" onClick={e => { if(e.target === e.currentTarget) setFacturaManual(null); }}>
+          <div className="rama-modal" role="dialog" aria-modal="true" aria-label="Escribir el número de la factura" style={{ maxWidth: 460 }}>
+            <h4>Factura de la orden {ordenCompraNumero(facturaManual.oc)}</h4>
+            <p className="rama-res-suave">Escriba el número de la factura con la que se cobró esta orden cuando el portal no la encuentra o se equivoca. Se guarda para todo el equipo y manda sobre el cruce automático; la orden deja de salir como «sin factura».</p>
+            <label style={{ display: 'block' }}>Número de factura
+              <input type="text" inputMode="numeric" autoFocus value={facturaManual.valor} onChange={e => setFacturaManual(m => ({ ...m, valor: e.target.value }))} onKeyDown={e => { if(e.key === 'Enter') guardarFacturaManual(); }} placeholder="Ej.: 837" style={{ width: '100%', marginTop: 4 }} /></label>
+            <div className="confirm-actions">
+              <button type="button" className="btn-secondary" onClick={() => setFacturaManual(null)}>Cancelar</button>
+              <button type="button" className="btn-primary" onClick={guardarFacturaManual} disabled={facturaManual.guardando || !String(facturaManual.valor || '').trim()}>{facturaManual.guardando ? 'Guardando…' : 'Guardar la factura'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {desdeEtapa && (
         <OrdenDesdeEtapaModal formasPago={formasPago} facturas={facturas} ordenesCompra={ordenesVigentes(ordenesCompra, estado)} procesos={procesos} clientes={clientes} config={config} liveMode={liveMode}
           onElegir={datos => { setDesdeEtapa(false); onAbrirBorradorOrdenCompra(datos); }} onCerrar={() => setDesdeEtapa(false)} />

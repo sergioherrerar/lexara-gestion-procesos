@@ -36,14 +36,14 @@ export function useAlertasCobros({ activo, config, liveMode, nombre, formasPago,
 
   const filas = useMemo(() => {
     if(!activo || !formasPago || !formasPago.length) return [];
-    const args = { formasPago, facturas, ordenesCompra, procesos, parseMonto };
+    const args = { formasPago, facturas, ordenesCompra, procesos, parseMonto, facturasManuales: estadoOrdenes.facturasManuales };
     const pendientes = etapasSinCobrar(args);
     const sinFacturar = etapasConOrdenSinFactura(args);
     return filasDeCobros({
       cache: guardado.cache, validaciones: guardado.validaciones, observaciones: guardado.observaciones, pendientes, sinFacturar, claveValidacion: claveValidacionCobro, etiquetaEtapa,
       fechaOrden: x => fechaFromPartes(x.orden.Dia, x.orden.Mes, x.orden.Anio), hoyISO: hoyLocal(),
     }).filter(f => !vigente(atendidos[f.clave]));
-  }, [activo, formasPago, facturas, ordenesCompra, procesos, guardado, atendidos]);
+  }, [activo, formasPago, facturas, ordenesCompra, procesos, guardado, atendidos, estadoOrdenes]);
 
   /** Marca un aviso como atendido para todo el equipo durante 7 días. */
   const atender = useCallback(async clave => {

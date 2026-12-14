@@ -5,6 +5,7 @@ import { resumenesDeLote } from '../lib/novedadesRama';
 import { generarExcelEtapas, generarExcelValidacionCliente } from '../lib/etapasPorCobrarExcel';
 import { esOrdenGrupoColmedica } from '../lib/correoSolicitudDocumento';
 import { RUTAS_CARPETAS_ENTIDAD } from '../config';
+import { facturaManualDeOrden } from '../lib/cruceFacturasOrdenes';
 import { cubreEtapaDeContrato } from '../lib/etapasPorCobrar';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
@@ -99,7 +100,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
   // Etapas con valor 0 en la forma de pago: no se cuentan como por cobrar, pero se listan para que se pueda revisar si falta el valor.
   const sinValor = useMemo(() => etapasSinCobrar({ formasPago, facturas, ordenesCompra, procesos, parseMonto, sinValor: true }), [formasPago, facturas, ordenesCompra, procesos]);
   // Etapas con orden de compra y todavía sin factura (plata autorizada que falta facturar) y selector de vista.
-  const sinFacturar = useMemo(() => etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto }), [formasPago, facturas, ordenesCompra, procesos]);
+  const sinFacturar = useMemo(() => etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto, facturasManuales: estadoOrdenes.facturasManuales }), [formasPago, facturas, ordenesCompra, procesos, estadoOrdenes]);
   const [vistaCobro, setVistaCobro] = useState('porCobrar');   // 'porCobrar' | 'sinFacturar'
   const salariosDe = lista => lista.reduce((s, x) => s + (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0), 0);
   const fmtSalarios = n => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
@@ -151,7 +152,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
           const ords = esPct ? [] : (ordenesCompra || []).filter(o => mismoC(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto)).sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
           const directas = esPct ? [] : (facturas || []).filter(f => mismoC(f.Contrato, fp.Contrato) && String(f.EstadoFactura || '').toLowerCase() !== 'anulada' && cubreEtapaDeContrato(f, etapa, fp, parseMonto));
           const porEtapa = (facturas || []).filter(f => mismoC(f.Contrato, fp.Contrato) && f.EtapaContrato && normalize(f.EtapaContrato) === normalize(etapa) && String(f.EstadoFactura || '').toLowerCase() !== 'anulada');
-          const deOrdenes = ords.map(o => facturaForOrdenCompra(facturas || [], o)).filter(Boolean);
+          const deOrdenes = ords.map(o => facturaManualDeOrden(o, facturas || []) || facturaForOrdenCompra(facturas || [], o)).filter(Boolean);
           const fac = [...directas, ...porEtapa, ...deOrdenes].sort((a, b) => Number(facturaNumero(b)) - Number(facturaNumero(a)))[0] || null;
           const guardada = String(fp['FacturaPago' + n] || '').trim();
           const pend = pendientes.find(p => p.fp.id === fp.id && p.n === n);

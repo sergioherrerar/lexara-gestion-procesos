@@ -24,7 +24,7 @@ export function filasOrdenes({ ordenes, facturas, estado, hoy = hoyLocal() }){
     return {
       oc, factura, metodo, anulada, solicitud: (estado && estado.solicitudes && estado.solicitudes[oc.id]) || null, fecha,
       dias: !factura && !anulada && fecha ? diasEntre(fecha, hoy) : null, total: computeOrdenCompraTotals(oc).total || 0,
-      dudoso: !!factura && !!metodo && metodo !== 'Exacto',
+      dudoso: !!factura && !!metodo && metodo !== 'Exacto' && metodo !== 'Manual',
     };
   });
 }

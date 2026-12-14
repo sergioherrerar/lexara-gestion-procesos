@@ -11,11 +11,20 @@
 //   Por valor   — mismo Contrato y mismo valor (subtotal o total), con el mismo Proceso o sin Proceso en alguno.
 //   Por etapa   — mismo Contrato y misma Etapa, sin comparar el Proceso, solo si hay UNA sola candidata.
 // En «Por valor» y «Por etapa» una factura no se le asigna a dos órdenes distintas.
+import { getEstadoOrdenes } from '../hooks/useOrdenesEstado';
 import { normalize, facturaNumero, facturaForOrdenCompra, computeFacturaTotals, computeOrdenCompraTotals, fechaFromPartes } from './graph';
 
 // Fecha de una factura u orden: igual que en las listas del portal, sale de Día / Mes / Año y, si no están, de la columna Fecha (que en SharePoint suele venir vacía).
 export function fechaDeRegistro(r){
   return (r && (fechaFromPartes(r.Dia, r.Mes, r.Anio) || r.Fecha)) || "";
+}
+
+/** La factura que se escribió A MANO para una orden (la de la lista si existe con ese número; si no, un registro mínimo con el número) o null. Manda sobre cualquier cruce automático. */
+export function facturaManualDeOrden(oc, facturas){
+  const m = oc && getEstadoOrdenes().facturasManuales && getEstadoOrdenes().facturasManuales[oc.id];
+  const num = m && String(m.numero || '').trim();
+  if(!num) return null;
+  return (facturas || []).find(f => String(facturaNumero(f)).toLowerCase() === num.toLowerCase()) || { Factura: num, _manual: true };
 }
 
 const ARTICULOS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'a', 'por']);
@@ -67,7 +76,8 @@ export function buscarFacturasParaOrdenes(ordenes, facturas){
   const gruposF = new Map();
   info.forEach(i => { const k = clave3(i.f.Contrato, i.f.Proceso, i.f.EtapaContrato); if(!gruposF.has(k)) gruposF.set(k, []); gruposF.get(k).push(i); });
   const gruposO = new Map();
-  (ordenes || []).forEach(oc => { if(!oc || !oc.Contrato) return; const k = clave3(oc.Contrato, oc.Proceso, oc.EtapaContrato); if(!gruposO.has(k)) gruposO.set(k, []); gruposO.get(k).push(oc); });
+  (ordenes || []).forEach(oc => { const man = oc && facturaManualDeOrden(oc, lista); if(man){ resultado.set(oc.id, { factura: man, metodo: 'Manual' }); const i = info.find(x => x.f === man); if(i) i.usada = true; } });
+  (ordenes || []).forEach(oc => { if(!oc || !oc.Contrato || resultado.has(oc.id)) return; const k = clave3(oc.Contrato, oc.Proceso, oc.EtapaContrato); if(!gruposO.has(k)) gruposO.set(k, []); gruposO.get(k).push(oc); });
   const fechaMs = r => { const d = fechaDeRegistro(r); const ms = d ? Date.parse(String(d).slice(0, 10)) : NaN; return Number.isFinite(ms) ? ms : null; };
   const masCercana = (candidatas, oc) => {
     const f0 = fechaMs(oc);
@@ -127,9 +137,12 @@ const cachePortal = new WeakMap();
 export function facturaDeOrden(facturas, oc, ordenes){
   if(!oc) return { factura: null, metodo: '' };
   const lista = facturas || [];
+  const manual = facturaManualDeOrden(oc, lista);
+  if(manual) return { factura: manual, metodo: 'Manual' };
   if(ordenes && oc.id != null){
     let e = cachePortal.get(lista);
-    if(!e || e.ordenes !== ordenes){ e = { ordenes, cruce: buscarFacturasParaOrdenes(ordenes, lista) }; cachePortal.set(lista, e); }
+    const firma = JSON.stringify(getEstadoOrdenes().facturasManuales || {});   // si cambia un número escrito a mano, se recalcula el cruce
+    if(!e || e.ordenes !== ordenes || e.firma !== firma){ e = { ordenes, firma, cruce: buscarFacturasParaOrdenes(ordenes, lista) }; cachePortal.set(lista, e); }
     const r = e.cruce.get(oc.id);
     if(r) return r;
   }
@@ -137,7 +150,8 @@ export function facturaDeOrden(facturas, oc, ordenes){
   return { factura: exacta, metodo: exacta ? 'Exacto' : '' };
 }
 export function textoCruce(metodo){
-  return metodo === 'Aproximado' ? 'Cruce aproximado: mismo contrato y proceso, con la etapa escrita distinto'
+  return metodo === 'Manual' ? 'Número de factura escrito a mano'
+    : metodo === 'Aproximado' ? 'Cruce aproximado: mismo contrato y proceso, con la etapa escrita distinto'
     : metodo === 'Por valor' ? 'Cruce por valor: mismo contrato y mismo valor'
     : metodo === 'Por etapa' ? 'Cruce por etapa: mismo contrato y misma etapa'
     : '';

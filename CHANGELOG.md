@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (332)
+- **Órdenes de compra: número de factura escrito a mano.** En «Más acciones» de cada orden («Escribir el número de la factura a mano») se anota la factura con la que se cobró cuando el cruce automático no la encuentra o se equivoca. Se guarda para todo el equipo (junto con lo anulado), manda sobre el cruce automático, sale con la marca «a mano», la orden deja de contar como «sin factura» y deja de salir en «Con orden de compra, falta facturar» de Etapas por cobrar. Se puede cambiar o quitar desde el mismo menú.
+
 ## 2026-12-14 (331)
 - **Excel Colmédica: los enlaces a la pieza y al contrato salen aunque la pantalla no haya terminado de cargar.** Antes de armar el Excel se vuelven a leer las validaciones guardadas; si la pieza quedó sin su enlace se busca en SharePoint, y si el proceso no tiene «Link contrato» se busca el documento en la carpeta «0. Contrato» del proceso (sin crear enlaces compartidos nuevos).
 

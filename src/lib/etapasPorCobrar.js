@@ -230,7 +230,7 @@ export function smmlvDelAnio(parametros, anio){
  * Etapas que ya tienen ORDEN DE COMPRA pero todavía NO factura (2026-12-01): es plata ya autorizada que falta facturar. Mismas reglas de coincidencia que etapasSinCobrar (mismo contrato y etapa).
  * → [{ clave, fp, n, etapa, salarios, proceso, orden }] (orden = la más reciente de esa etapa).
  */
-export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe }){
+export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, procesos, parseMonto, smmlvDe, facturasManuales }){
   const salida = [];
   (formasPago || []).forEach(fp => {
     if(esContratoMensual(fp.Contrato)) return;
@@ -240,7 +240,8 @@ export function etapasConOrdenSinFactura({ formasPago, facturas, ordenesCompra, 
       if(!etapa) return;
       if(String(fp['FacturaPago' + n] || '').trim()) return;
       if((facturas || []).some(f => mismoContrato(f.Contrato, fp.Contrato) && cubreEtapaDeContrato(f, etapa, fp, parseMonto, smmlvDe))) return;
-      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto, smmlvDe));
+      // una orden a la que se le escribió a mano el número de la factura ya está facturada (2026-12-14)
+      const ordenes = (ordenesCompra || []).filter(o => mismoContrato(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto, smmlvDe) && !(facturasManuales && facturasManuales[o.id] && String(facturasManuales[o.id].numero || '').trim()));
       if(!ordenes.length) return;
       const orden = ordenes.slice().sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))[0];
       const salarios = parseMonto ? parseMonto(fp['ValorPago' + n]) : Number(String(fp['ValorPago' + n] || '').replace(',', '.')) || 0;
