@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (323)
+- **Etapas por cobrar: botón «Excel Colmédica» para que el Grupo Colmédica valide las etapas en espera.** Descarga un Excel solo con las etapas del Grupo Colmédica (Colmédica, Aliansalud, UMD) que el equipo dejó «en espera» (parecen por cobrar pero todavía no han ocurrido). Trae entidad, proceso, radicado completo, despacho, estado del proceso, etapa, contrato y lo que vemos en el proceso (la observación; si no hay, un texto general), más una columna con lista desplegable para que ellos confirmen («Sí - aún no ha ocurrido», «No - ya ocurrió», «Por revisar») y una de comentarios, y una hoja de instrucciones. No lleva valores ni salarios.
+
 ## 2026-12-10 (322)
 - **Cruce de archivos: con base + peritaje, la hoja «Peritaje CUMPLE» sale con las filas de la base que cumplen.** Hace lo que se hacía a mano con BUSCARV: a cada fila de la base (p. ej. la depuración de SOS) le pone el cumplimiento que dice el peritaje para su radicado (la primera fila del peritaje con ese radicado), agrega esa columna en la hoja de la base y arma la última hoja con las filas que CUMPLEN, en el formato de la base. El Resumen trae el bloque del cruce (filas, cumplen, no cumplen, radicados, subtotal del valor) y avisa cuántos radicados tienen filas mixtas en el peritaje. Sin base, la hoja sigue saliendo con las filas del peritaje.
 

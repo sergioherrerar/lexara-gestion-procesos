@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ValidarEtapaModal from './ValidarEtapaModal';
 import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros, ordenCompraNumero, fechaFromPartes } from '../lib/graph';
 import { resumenesDeLote } from '../lib/novedadesRama';
-import { generarExcelEtapas } from '../lib/etapasPorCobrarExcel';
+import { generarExcelEtapas, generarExcelValidacionCliente } from '../lib/etapasPorCobrarExcel';
+import { esOrdenGrupoColmedica } from '../lib/correoSolicitudDocumento';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
 import { urlsSamai } from '../lib/samai';
@@ -92,11 +93,26 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
     }catch(err){ console.error(err); notify?.('No se pudo generar el Excel: ' + mensajeError(err), 'error'); }
     finally{ setGenerandoExcel(false); }
   }
+  // Etapas del Grupo Colmédica que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), para enviárselas al cliente y que las valide.
+  const enEsperaColmedica = pendientes.filter(x => { const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; return x.proceso && o && o.enEspera && !o.noAplica && esOrdenGrupoColmedica({ RazonSocial: x.proceso.Cliente, Entidad: x.proceso.Entidad }, null); });
+  async function descargarExcelColmedica(){
+    if(!enEsperaColmedica.length){ notify?.('No hay etapas del Grupo Colmédica marcadas «en espera».', 'info'); return; }
+    try{
+      const d = new Date();
+      const filasCol = enEsperaColmedica.slice().sort((a, b) => String(a.proceso.Cliente || '').localeCompare(String(b.proceso.Cliente || ''), 'es') || String(a.proceso.Radicado || '').localeCompare(String(b.proceso.Radicado || ''), 'es', { numeric: true })).map(x => {
+        const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {};
+        return { entidad: x.proceso.Cliente || x.proceso.Entidad || '', radicado: x.proceso.Radicado || '', completo: x.proceso.NoCompleto || '', despacho: x.proceso.Despacho || '', estadoProceso: estadoVTTexto(x.proceso) || '', etapa: etiquetaEtapa(x.etapa), contrato: x.fp.Contrato || '', observacion: String(o.texto || '').trim() };
+      });
+      await generarExcelValidacionCliente('Etapas por validar Grupo Colmedica ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), { filas: filasCol });
+      notify?.('Excel para el Grupo Colmédica generado: ' + filasCol.length + ' etapas por validar.', 'success');
+    }catch(err){ console.error(err); notify?.('No se pudo generar el Excel para Colmédica: ' + mensajeError(err), 'error'); }
+  }
   const selectorVista = (
     <div className="rama-chips" role="group" aria-label="Qué etapas ver" style={{ margin: '4px 0 12px' }}>
       <button type="button" className={'rama-chip' + (vistaCobro === 'porCobrar' ? ' activo' : '')} aria-pressed={vistaCobro === 'porCobrar'} onClick={() => setVistaCobro('porCobrar')} title="Etapas que ya pasaron (o pueden haber pasado) y todavía no tienen ni orden de compra ni factura">Por cobrar <span>{pendientes.length}</span></button>
       <button type="button" className={'rama-chip' + (vistaCobro === 'sinFacturar' ? ' activo' : '')} aria-pressed={vistaCobro === 'sinFacturar'} onClick={() => setVistaCobro('sinFacturar')} title="Ya tienen orden de compra pero todavía no se ha hecho la factura: es plata autorizada que falta facturar">Con orden de compra, falta facturar <span>{sinFacturar.length}</span></button>
       <button type="button" className="rama-chip" onClick={descargarExcel} disabled={generandoExcel} title="Descarga un Excel con el resumen por cliente (salarios mínimos pendientes), las etapas por cobrar con su evidencia y validación, y las que tienen orden y falta facturar" style={{ marginLeft: 'auto' }}>{generandoExcel ? 'Generando…' : 'Excel'}</button>
+      <button type="button" className="rama-chip" onClick={descargarExcelColmedica} title="Descarga un Excel para enviar al Grupo Colmédica con las etapas que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), con una columna para que ellos confirmen o corrijan">Excel Colmédica <span>{enEsperaColmedica.length}</span></button>
     </div>
   );
   const deMensuales = useMemo(() => etapasDeContratosMensuales(formasPago), [formasPago]);
