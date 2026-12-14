@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ValidarEtapaModal from './ValidarEtapaModal';
-import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros, ordenCompraNumero, fechaFromPartes } from '../lib/graph';
+import { stripHtml, mensajeError, parseMonto, fmtMonto, leerCorreosBandeja, listarValidacionesCobro, claveValidacionCobro, leerArchivoCobros, guardarArchivoCobros, ordenCompraNumero, fechaFromPartes, normalize, facturaNumero, facturaForOrdenCompra } from '../lib/graph';
 import { resumenesDeLote } from '../lib/novedadesRama';
 import { generarExcelEtapas, generarExcelValidacionCliente } from '../lib/etapasPorCobrarExcel';
 import { esOrdenGrupoColmedica } from '../lib/correoSolicitudDocumento';
+import { cubreEtapaDeContrato } from '../lib/etapasPorCobrar';
 import { CORREO_GERENCIA_ACCESO } from '../lib/solicitudAccesoExpediente';
 import { consultarRama, numerosDelProceso } from '../lib/ramaJudicial';
 import { urlsSamai } from '../lib/samai';
@@ -93,18 +94,58 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
     }catch(err){ console.error(err); notify?.('No se pudo generar el Excel: ' + mensajeError(err), 'error'); }
     finally{ setGenerandoExcel(false); }
   }
-  // Etapas del Grupo Colmédica que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), para enviárselas al cliente y que las valide.
-  const enEsperaColmedica = pendientes.filter(x => { const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)]; return x.proceso && o && o.enEspera && !o.noAplica && esOrdenGrupoColmedica({ RazonSocial: x.proceso.Cliente, Entidad: x.proceso.Entidad }, null); });
+  // Excel para el Grupo Colmédica (2026-12-14): dos grupos de etapas de contrato por cobrar de sus entidades — (1) las que ya tienen la PIEZA asociada (validadas con «Validar la etapa»: listas para solicitar la
+  // orden de compra) y (2) las que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido) para que el cliente las valide.
+  const claveObs = x => claveValidacionCobro(x.fp.Contrato, x.etapa);
+  const esColmedica = x => !!x.proceso && esOrdenGrupoColmedica({ RazonSocial: x.proceso.Cliente, Entidad: x.proceso.Entidad }, null);
+  const enEsperaColmedica = pendientes.filter(x => { const o = observaciones[claveObs(x)]; return esColmedica(x) && o && o.enEspera && !o.noAplica; });
+  const conPiezaColmedica = pendientes.filter(x => { const o = observaciones[claveObs(x)]; return esColmedica(x) && !(o && (o.enEspera || o.noAplica)) && !!validaciones[claveObs(x)]; });
   async function descargarExcelColmedica(){
-    if(!enEsperaColmedica.length){ notify?.('No hay etapas del Grupo Colmédica marcadas «en espera».', 'info'); return; }
+    if(!pendientes.some(esColmedica)){ notify?.('No hay etapas del Grupo Colmédica con pieza asociada ni en espera.', 'info'); return; }
     try{
       const d = new Date();
-      const filasCol = enEsperaColmedica.slice().sort((a, b) => String(a.proceso.Entidad || a.proceso.Cliente || '').localeCompare(String(b.proceso.Entidad || b.proceso.Cliente || ''), 'es') || String(a.proceso.Radicado || '').localeCompare(String(b.proceso.Radicado || ''), 'es', { numeric: true })).map(x => {
-        const o = observaciones[claveValidacionCobro(x.fp.Contrato, x.etapa)] || {};
-        return { entidad: x.proceso.Entidad || x.proceso.Cliente || '', cliente: x.proceso.Cliente || '', radicado: x.proceso.Radicado || '', completo: x.proceso.NoCompleto || '', despacho: x.proceso.Despacho || '', estadoProceso: estadoVTTexto(x.proceso) || '', etapa: etiquetaEtapa(x.etapa), contrato: x.fp.Contrato || '', observacion: String(o.texto || '').trim() };
+      const ordenar = lista => lista.slice().sort((a, b) => String(a.proceso.Entidad || a.proceso.Cliente || '').localeCompare(String(b.proceso.Entidad || b.proceso.Cliente || ''), 'es') || String(a.proceso.Radicado || '').localeCompare(String(b.proceso.Radicado || ''), 'es', { numeric: true }));
+      const base = x => ({ entidad: x.proceso.Entidad || x.proceso.Cliente || '', cliente: x.proceso.Cliente || '', radicado: x.proceso.Radicado || '', completo: x.proceso.NoCompleto || '', despacho: x.proceso.Despacho || '', estadoProceso: estadoVTTexto(x.proceso) || '', etapa: etiquetaEtapa(x.etapa), contrato: x.fp.Contrato || '' });
+      const dmaTxt = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+      const conPieza = ordenar(conPiezaColmedica).map(x => { const v = validaciones[claveObs(x)] || {}; const dt = v.detectado || null;
+        return { ...base(x), pieza: v.pieza && v.pieza.nombre ? v.pieza.nombre : '', certificadaPor: v.certificadoPor || '', fechaCertificacion: dmaTxt(v.fecha), detectado: dt ? [dt.origen, dt.fecha ? dmaTxt(dt.fecha) : '', dt.texto].filter(Boolean).join(' · ') : '' }; });
+      const enEspera = ordenar(enEsperaColmedica).map(x => ({ ...base(x), observacion: String((observaciones[claveObs(x)] || {}).texto || '').trim() }));
+      // Hoja 3: todas las etapas de cada contrato (de los procesos del Grupo Colmédica que tienen algo por cobrar), en orden, con la factura de las ya cobradas y la siguiente por cobrar.
+      const mismoC = (a, b) => !!normalize(a) && normalize(a) === normalize(b);
+      const fpVistas = new Set(), contratos = [];
+      pendientes.filter(x => esColmedica(x) && !(observaciones[claveObs(x)] || {}).noAplica).forEach(x => { if(!fpVistas.has(x.fp.id)){ fpVistas.add(x.fp.id); contratos.push(x); } });
+      const etapasContrato = [];
+      ordenar(contratos).forEach(x0 => {
+        const fp = x0.fp; let hayFilas = false; const filasFp = [];
+        [1, 2, 3, 4, 5, 6].forEach(n => {
+          const etapa = String(fp['Pago' + n] || '').trim(); if(!etapa) return;
+          const esPct = /^\s*%/.test(etapa);
+          const ords = esPct ? [] : (ordenesCompra || []).filter(o => mismoC(o.Contrato, fp.Contrato) && cubreEtapaDeContrato(o, etapa, fp, parseMonto)).sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+          const directas = esPct ? [] : (facturas || []).filter(f => mismoC(f.Contrato, fp.Contrato) && String(f.EstadoFactura || '').toLowerCase() !== 'anulada' && cubreEtapaDeContrato(f, etapa, fp, parseMonto));
+          const porEtapa = (facturas || []).filter(f => mismoC(f.Contrato, fp.Contrato) && f.EtapaContrato && normalize(f.EtapaContrato) === normalize(etapa) && String(f.EstadoFactura || '').toLowerCase() !== 'anulada');
+          const deOrdenes = ords.map(o => facturaForOrdenCompra(facturas || [], o)).filter(Boolean);
+          const fac = [...directas, ...porEtapa, ...deOrdenes].sort((a, b) => Number(facturaNumero(b)) - Number(facturaNumero(a)))[0] || null;
+          const guardada = String(fp['FacturaPago' + n] || '').trim();
+          const pend = pendientes.find(p => p.fp.id === fp.id && p.n === n);
+          const ob = pend ? (observaciones[claveObs(pend)] || {}) : {};
+          const v = pend ? validaciones[claveObs(pend)] : null;
+          let estado;
+          if(fac || guardada) estado = 'Cobrada';
+          else if(ords.length) estado = 'Con orden de compra - falta factura';
+          else if(ob.noAplica) estado = 'No aplica';
+          else if(ob.enEspera) estado = 'Por cobrar - en espera';
+          else if(v) estado = 'Por cobrar - con pieza asociada';
+          else estado = 'Por cobrar - sin validar';
+          if(estado.startsWith('Por cobrar')) hayFilas = true;
+          const fechaF = fac ? (fechaFromPartes(fac.Dia, fac.Mes, fac.Anio) || fac.Fecha || '') : '';
+          filasFp.push({ entidad: x0.proceso.Entidad || x0.proceso.Cliente || '', cliente: x0.proceso.Cliente || '', radicado: x0.proceso.Radicado || '', completo: x0.proceso.NoCompleto || '', contrato: fp.Contrato || '', n, etapa: etiquetaEtapa(etapa), estado,
+            factura: fac ? facturaNumero(fac) : guardada, fechaFactura: dmaTxt(fechaF), orden: ords[0] ? ordenCompraNumero(ords[0]) : '', pieza: v && v.pieza && v.pieza.nombre ? v.pieza.nombre : '', siguiente: false });
+        });
+        const sig = filasFp.find(f => f.estado.startsWith('Por cobrar')); if(sig) sig.siguiente = true;
+        if(hayFilas) etapasContrato.push(...filasFp);
       });
-      await generarExcelValidacionCliente('Etapas por validar Grupo Colmedica ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), { filas: filasCol });
-      notify?.('Excel para el Grupo Colmédica generado: ' + filasCol.length + ' etapas por validar.', 'success');
+      await generarExcelValidacionCliente('Etapas por validar Grupo Colmedica ' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), { conPieza, enEspera, etapasContrato });
+      notify?.('Excel para el Grupo Colmédica generado: ' + conPieza.length + ' con pieza asociada, ' + enEspera.length + ' en espera y el cobro de ' + new Set(etapasContrato.map(e => e.contrato)).size + ' contratos.', 'success');
     }catch(err){ console.error(err); notify?.('No se pudo generar el Excel para Colmédica: ' + mensajeError(err), 'error'); }
   }
   const selectorVista = (
@@ -112,7 +153,7 @@ export default function EtapasPorCobrarTab({ modo = 'informes', procesos, formas
       <button type="button" className={'rama-chip' + (vistaCobro === 'porCobrar' ? ' activo' : '')} aria-pressed={vistaCobro === 'porCobrar'} onClick={() => setVistaCobro('porCobrar')} title="Etapas que ya pasaron (o pueden haber pasado) y todavía no tienen ni orden de compra ni factura">Por cobrar <span>{pendientes.length}</span></button>
       <button type="button" className={'rama-chip' + (vistaCobro === 'sinFacturar' ? ' activo' : '')} aria-pressed={vistaCobro === 'sinFacturar'} onClick={() => setVistaCobro('sinFacturar')} title="Ya tienen orden de compra pero todavía no se ha hecho la factura: es plata autorizada que falta facturar">Con orden de compra, falta facturar <span>{sinFacturar.length}</span></button>
       <button type="button" className="rama-chip" onClick={descargarExcel} disabled={generandoExcel} title="Descarga un Excel con el resumen por cliente (salarios mínimos pendientes), las etapas por cobrar con su evidencia y validación, y las que tienen orden y falta facturar" style={{ marginLeft: 'auto' }}>{generandoExcel ? 'Generando…' : 'Excel'}</button>
-      <button type="button" className="rama-chip" onClick={descargarExcelColmedica} title="Descarga un Excel para enviar al Grupo Colmédica con las etapas que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), con una columna para que ellos confirmen o corrijan">Excel Colmédica <span>{enEsperaColmedica.length}</span></button>
+      <button type="button" className="rama-chip" onClick={descargarExcelColmedica} title="Descarga un Excel para enviar al Grupo Colmédica en dos hojas: las etapas que ya tienen la pieza asociada (listas para solicitar la orden de compra) y las que el equipo dejó «en espera» (parecen por cobrar pero no han ocurrido), con una columna para que ellos confirmen o corrijan">Excel Colmédica <span>{conPiezaColmedica.length + enEsperaColmedica.length}</span></button>
     </div>
   );
   const deMensuales = useMemo(() => etapasDeContratosMensuales(formasPago), [formasPago]);

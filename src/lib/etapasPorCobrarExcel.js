@@ -16,34 +16,82 @@ function encabezar(ws, columnas){
 const salariosOk = x => (x.salarios > 0 && x.salarios <= 500 ? x.salarios : 0);
 
 /**
- * Excel para que el CLIENTE (Grupo Colmédica) valide las etapas que el equipo dejó «en espera» (2026-12-14, pedido del usuario): cada fila es una etapa que parece por cobrar pero que Lexara revisó y
- * considera que todavía NO ha ocurrido; el cliente confirma (lista desplegable) o corrige y comenta. No lleva valores ni salarios: solo lo necesario para que ellos validen.
- * filas: [{ entidad, cliente, radicado, completo, despacho, estadoProceso, etapa, contrato, observacion }].
+ * Excel para que el CLIENTE (Grupo Colmédica) valide las etapas de contrato por cobrar (2026-12-14, pedido del usuario). Va en dos hojas, para que se vea clarísimo:
+ *  · «1 Con pieza» — etapas que el equipo YA VALIDÓ con la pieza asociada (la contestación, el auto, la sentencia…): son las que están listas para solicitar la orden de compra.
+ *  · «2 En espera» — etapas que parecen por cobrar pero que el equipo revisó y considera que todavía NO han ocurrido; el cliente confirma o corrige.
+ * No lleva valores ni salarios. filas (de cada grupo): [{ entidad, cliente, radicado, completo, despacho, estadoProceso, etapa, contrato, observacion, pieza, certificadaPor, fechaCertificacion, detectado }].
  */
-export async function generarExcelValidacionCliente(nombreArchivo, { filas, nombreCliente = 'Grupo Colmédica' }){
+export async function generarExcelValidacionCliente(nombreArchivo, { conPieza = [], enEspera = [], etapasContrato = [], nombreCliente = 'Grupo Colmédica' }){
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const COMUN = 'No encontramos en el proceso evidencia de que esta etapa haya ocurrido.';
-  const OPCIONES = ['Sí - aún no ha ocurrido', 'No - ya ocurrió', 'Por revisar'];
+  const OPC1 = ['Sí - la etapa ocurrió', 'No - la etapa no ha ocurrido', 'Por revisar'];
+  const OPC2 = ['Sí - aún no ha ocurrido', 'No - ya ocurrió', 'Por revisar'];
   const wi = wb.addWorksheet('Instrucciones');
-  wi.columns = [{ width: 110 }];
-  [['Etapas por validar — ' + nombreCliente, true], [''], ['Estas son las etapas de contrato que, por lo que se registra en el sistema, podrían estar por cobrar, pero que al revisar el proceso consideramos que TODAVÍA NO han ocurrido.', false],
-    ['Les agradecemos validarlas en la hoja «Por validar»:', false], ['  1. En la columna «¿Confirma que la etapa aún no ha ocurrido?» elijan una opción de la lista: «Sí - aún no ha ocurrido», «No - ya ocurrió» o «Por revisar».', false],
-    ['  2. Si la etapa ya ocurrió, o si la información de la columna «Lo que vemos en el proceso» no es correcta, por favor cuéntenos en «Comentarios de ' + nombreCliente + '» (fecha de la actuación, providencia o soporte).', false],
-    ['  3. Devuélvannos el archivo con sus respuestas.', false], [''], ['Fecha de generación: ' + new Date().toLocaleDateString('es-CO') + ' · Total de etapas por validar: ' + filas.length, false]].forEach(([t, b]) => { const r = wi.addRow([t]); r.alignment = { wrapText: true, vertical: 'top' }; if(b){ r.font = { name: 'Calibri', size: 14, bold: true }; } });
-  const w = wb.addWorksheet('Por validar');
-  encabezar(w, [{ header: 'N.º', key: 'n', width: 6 }, { header: 'Entidad', key: 'en', width: 22 }, { header: 'Cliente', key: 'cl', width: 34 }, { header: 'Proceso (número corto)', key: 'pr', width: 26 }, { header: 'Radicado completo', key: 'co', width: 28 }, { header: 'Despacho / juzgado', key: 'de', width: 36 },
-    { header: 'Estado del proceso', key: 'es', width: 14 }, { header: 'Etapa por validar', key: 'et', width: 26 }, { header: 'Contrato', key: 'ct', width: 24 }, { header: 'Lo que vemos en el proceso', key: 'ob', width: 60 },
-    { header: '¿Confirma que la etapa aún no ha ocurrido?', key: 'cf', width: 26 }, { header: 'Comentarios de ' + nombreCliente, key: 'cm', width: 50 }]);
-  w.getRow(1).height = 36;
-  filas.forEach((f, i) => {
-    const r = w.addRow({ n: i + 1, en: f.entidad, cl: f.cliente, pr: f.radicado, co: f.completo, de: f.despacho, es: f.estadoProceso, et: f.etapa, ct: f.contrato, ob: f.observacion || COMUN, cf: '', cm: '' });
-    r.alignment = { vertical: 'top', wrapText: true };
-    r.getCell('cf').dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + OPCIONES.join(',') + '"'], showErrorMessage: true, errorTitle: 'Elija una opción', error: 'Elija una de las opciones de la lista.' };
-    ['cf', 'cm'].forEach(k => { r.getCell(k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8E1' } }; });
+  wi.columns = [{ width: 120 }];
+  [['Etapas por validar — ' + nombreCliente, 'titulo'], [''],
+    ['Fecha de generación: ' + new Date().toLocaleDateString('es-CO'), ''], [''],
+    ['Este archivo tiene tres hojas:', 'negrita'], [''],
+    ['HOJA «1 Con pieza» — ' + conPieza.length + ' etapa(s)', 'verde'],
+    ['Son etapas del contrato que YA tienen asociada la pieza que las demuestra (por ejemplo, la contestación, el auto admisorio o la sentencia). Son las que estamos listos para cobrar, por lo que les solicitamos la orden de compra. Les pedimos confirmar que la etapa sí ocurrió.', ''], [''],
+    ['HOJA «2 En espera» — ' + enEspera.length + ' etapa(s)', 'naranja'],
+    ['Son etapas que en el sistema podrían parecer por cobrar, pero que al revisar el proceso consideramos que TODAVÍA NO han ocurrido. Les pedimos confirmar si es así o contarnos si ya ocurrieron.', ''], [''],
+    ['HOJA «3 Cobro por contrato» — ' + new Set(etapasContrato.map(e => e.contrato)).size + ' contrato(s)', 'azul'],
+    ['Para cada contrato muestra TODAS sus etapas en orden: las que ya se cobraron (con el número de factura), las que tienen orden de compra y falta la factura, y las que están por cobrar. La etapa marcada con «► SIGUIENTE POR COBRAR» es la próxima que corresponde cobrar en ese contrato.', ''], [''],
+    ['Cómo responder:', 'negrita'],
+    ['  1. En la columna de confirmación (celdas en amarillo) elijan una opción de la lista.', ''],
+    ['  2. Si algo no coincide con lo que ustedes tienen, escríbannos en la columna de comentarios (fecha de la actuación, providencia o soporte).', ''],
+    ['  3. Devuélvannos el archivo con sus respuestas.', '']].forEach(([t, e]) => {
+    const r = wi.addRow([t]); r.alignment = { wrapText: true, vertical: 'top' };
+    if(e === 'titulo') r.font = { name: 'Calibri', size: 16, bold: true };
+    else if(e === 'negrita') r.font = { name: 'Calibri', size: 12, bold: true };
+    else if(e === 'verde') r.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF1B6B3A' } };
+    else if(e === 'naranja') r.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFB3590A' } };
+    else if(e === 'azul') r.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF1F4E79' } };
   });
-  w.getColumn('n').alignment = { horizontal: 'center', vertical: 'top' };
-  w.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 12 } };
+  const comunes = f => ({ en: f.entidad, cl: f.cliente, pr: f.radicado, co: f.completo, de: f.despacho, es: f.estadoProceso, et: f.etapa, ct: f.contrato });
+  const colsComunes = [{ header: 'N.º', key: 'n', width: 6 }, { header: 'Entidad', key: 'en', width: 22 }, { header: 'Cliente', key: 'cl', width: 34 }, { header: 'Proceso (número corto)', key: 'pr', width: 24 }, { header: 'Radicado completo', key: 'co', width: 28 },
+    { header: 'Despacho / juzgado', key: 'de', width: 34 }, { header: 'Estado del proceso', key: 'es', width: 14 }, { header: 'Etapa', key: 'et', width: 24 }, { header: 'Contrato', key: 'ct', width: 24 }];
+  const amarillo = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8E1' } };
+  function hoja(nombre, color, cols, filas, armar, opciones, tituloConfirma){
+    const w = wb.addWorksheet(nombre, { properties: { tabColor: { argb: color } } });
+    encabezar(w, cols);
+    w.getRow(1).height = 42;
+    filas.forEach((f, i) => {
+      const r = w.addRow({ n: i + 1, ...comunes(f), ...armar(f), cf: '', cm: '' });
+      r.alignment = { vertical: 'top', wrapText: true };
+      r.getCell('cf').dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + opciones.join(',') + '"'], showErrorMessage: true, errorTitle: 'Elija una opción', error: 'Elija una de las opciones de la lista.' };
+      ['cf', 'cm'].forEach(k => { r.getCell(k).fill = amarillo; });
+    });
+    w.getColumn('n').alignment = { horizontal: 'center', vertical: 'top' };
+    w.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+    if(!filas.length){ const r = w.addRow({ n: '', en: 'No hay etapas en este grupo.' }); r.font = { italic: true }; }
+    return w;
+  }
+  // Hoja 1: con la pieza asociada
+  hoja('1 Con pieza', 'FF1B6B3A', [...colsComunes, { header: 'Pieza asociada (la que demuestra la etapa)', key: 'pz', width: 44 }, { header: 'Lo que detectamos en el proceso', key: 'dt', width: 40 }, { header: 'Validada por', key: 'vp', width: 24 }, { header: 'Fecha de validación', key: 'vf', width: 14 },
+    { header: '¿Confirma que la etapa ocurrió?', key: 'cf', width: 26 }, { header: 'Comentarios de ' + nombreCliente, key: 'cm', width: 46 }],
+    conPieza, f => ({ pz: f.pieza || '', dt: f.detectado || '', vp: f.certificadaPor || '', vf: f.fechaCertificacion || '' }), OPC1);
+  // Hoja 2: en espera
+  hoja('2 En espera', 'FFB3590A', [...colsComunes, { header: 'Lo que vemos en el proceso', key: 'ob', width: 60 }, { header: '¿Confirma que la etapa aún no ha ocurrido?', key: 'cf', width: 26 }, { header: 'Comentarios de ' + nombreCliente, key: 'cm', width: 46 }],
+    enEspera, f => ({ ob: f.observacion || COMUN }), OPC2);
+  // Hoja 3: todas las etapas de cada contrato, en orden, con su estado de cobro (y la factura de las ya cobradas) y la SIGUIENTE por cobrar.
+  const COLOR_ESTADO = { 'Cobrada': 'FFD5EBDC', 'Con orden de compra - falta factura': 'FFDCE9F7', 'Por cobrar - con pieza asociada': 'FFC6E7CF', 'Por cobrar - en espera': 'FFFFE5C4', 'No aplica': 'FFEDEDED', 'Por cobrar - sin validar': 'FFFFF8E1' };
+  const w3 = wb.addWorksheet('3 Cobro por contrato', { properties: { tabColor: { argb: 'FF1F4E79' } } });
+  encabezar(w3, [{ header: 'Entidad', key: 'en', width: 22 }, { header: 'Cliente', key: 'cl', width: 34 }, { header: 'Proceso (número corto)', key: 'pr', width: 24 }, { header: 'Radicado completo', key: 'co', width: 28 }, { header: 'Contrato', key: 'ct', width: 24 },
+    { header: 'N.º de etapa', key: 'ne', width: 8 }, { header: 'Etapa', key: 'et', width: 26 }, { header: 'Estado de cobro', key: 'es', width: 32 }, { header: 'N.º de factura', key: 'fa', width: 14 }, { header: 'Fecha de la factura', key: 'ff', width: 14 },
+    { header: 'Orden de compra', key: 'oc', width: 18 }, { header: 'Pieza asociada', key: 'pz', width: 40 }, { header: '¿Cuál sigue?', key: 'sg', width: 26 }, { header: 'Comentarios de ' + nombreCliente, key: 'cm', width: 46 }]);
+  w3.getRow(1).height = 36;
+  etapasContrato.forEach(f => {
+    const r = w3.addRow({ en: f.entidad, cl: f.cliente, pr: f.radicado, co: f.completo, ct: f.contrato, ne: f.n, et: f.etapa, es: f.estado, fa: f.factura || '', ff: f.fechaFactura || '', oc: f.orden || '', pz: f.pieza || '', sg: f.siguiente ? '► SIGUIENTE POR COBRAR' : '', cm: '' });
+    r.alignment = { vertical: 'top', wrapText: true };
+    const ce = r.getCell('es'); if(COLOR_ESTADO[f.estado]) ce.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_ESTADO[f.estado] } };
+    if(f.siguiente){ r.getCell('sg').font = { bold: true, color: { argb: 'FF1F4E79' } }; r.getCell('et').font = { bold: true }; }
+    r.getCell('cm').fill = amarillo;
+  });
+  w3.getColumn('ne').alignment = { horizontal: 'center', vertical: 'top' };
+  w3.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 14 } };
+  if(!etapasContrato.length){ const r = w3.addRow({ en: 'No hay contratos para mostrar.' }); r.font = { italic: true }; }
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);

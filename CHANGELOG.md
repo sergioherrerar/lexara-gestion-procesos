@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (325)
+- **Excel Colmédica más claro, en tres hojas.** «1 Con pieza»: las etapas que ya tienen la pieza asociada (validadas con «Validar la etapa»), listas para solicitar la orden de compra, con la pieza, lo detectado y quién la validó. «2 En espera»: las que el equipo dejó en espera, con su nota. «3 Cobro por contrato»: todas las etapas de cada contrato en orden, con las ya cobradas (número y fecha de la factura), las que tienen orden de compra y falta la factura, las por cobrar (con pieza, en espera o sin validar) y la marca «► SIGUIENTE POR COBRAR». Cada hoja lleva su lista desplegable de confirmación y comentarios para Colmédica; sin valores ni salarios.
+
 ## 2026-12-14 (324)
 - **Excel Colmédica: columna «Entidad» para filtrar.** El Excel para el Grupo Colmédica ahora trae primero la columna «Entidad» (Aliansalud, Colmédica, UMD) y luego «Cliente», con filtros en los encabezados para filtrar por entidad.
 
