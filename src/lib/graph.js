@@ -4545,6 +4545,19 @@ export async function buscarContratoDelProceso(config, rutasEntidad, proceso){
 // Enlace de solo lectura para Link de Contrato — mismo criterio que Link
 // Cliente (view/anonymous), pedido explícito del usuario ("Link contrato es
 // de solo lectura").
+/** Enlace (webUrl, el de SharePoint) del documento del contrato que está en la carpeta del proceso, SIN crear ningún enlace compartido nuevo; '' si no se encuentra. */
+export async function webUrlContratoDelProceso(config, rutasEntidad, proceso){
+  try{
+    const e = await buscarContratoDelProceso(config, rutasEntidad, proceso);
+    if(e.status !== 'ok') return '';
+    const it = await graphFetch('/drives/' + e.driveId + '/items/' + e.itemId + '?$select=webUrl');
+    return (it && it.webUrl) || '';
+  }catch(err){ return ''; }
+}
+/** webUrl de un archivo de SharePoint por su driveId e id (para las piezas validadas que se guardaron sin el enlace); '' si no se pudo. */
+export async function webUrlDeArchivo(driveId, id){
+  try{ const it = await graphFetch('/drives/' + driveId + '/items/' + id + '?$select=webUrl'); return (it && it.webUrl) || ''; }catch(err){ return ''; }
+}
 export async function generarLinkContratoProceso(config, rutasEntidad, proceso){
   const encontrado = await buscarContratoDelProceso(config, rutasEntidad, proceso);
   if(encontrado.status !== 'ok') return encontrado;

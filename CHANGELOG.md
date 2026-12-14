@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (331)
+- **Excel Colmédica: los enlaces a la pieza y al contrato salen aunque la pantalla no haya terminado de cargar.** Antes de armar el Excel se vuelven a leer las validaciones guardadas; si la pieza quedó sin su enlace se busca en SharePoint, y si el proceso no tiene «Link contrato» se busca el documento en la carpeta «0. Contrato» del proceso (sin crear enlaces compartidos nuevos).
+
 ## 2026-12-14 (330)
 - **Excel Colmédica: nueva hoja «Resumen por proceso».** Una fila por proceso con las etapas en columnas: ✓ en las etapas por cobrar (verde con pieza asociada, amarillo sin validar, naranja en espera), «Factura N» en las ya cobradas y la orden de compra en las que falta factura. A la derecha, enlace a la pieza de la etapa por cobrar (la misma del portal) y enlace al contrato. Sin valores ni salarios, para enviar al cliente.
 
