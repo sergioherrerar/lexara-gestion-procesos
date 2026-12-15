@@ -10,13 +10,19 @@
 //   Aproximado  — Contrato + Proceso (solo dígitos) + Etapa (sin artículos ni plurales) iguales.
 //   Por valor   — mismo Contrato y mismo valor (subtotal o total), con el mismo Proceso o sin Proceso en alguno.
 //   Por etapa   — mismo Contrato y misma Etapa, sin comparar el Proceso, solo si hay UNA sola candidata.
+//   Contrato parecido — (2026-12-14) el contrato está escrito más corto o más largo («Contrato 08 Mayo» / «Contrato 08 Mayo de 2013»), es del MISMO cliente y tiene el mismo valor
+//                       (subtotal o total); el Proceso, si lo tienen los dos, debe ser igual.
+//   Cliente y valor — (2026-12-14) contrato escrito muy distinto, pero mismo cliente, misma Etapa y mismo valor.
 // En «Por valor» y «Por etapa» una factura no se le asigna a dos órdenes distintas.
 import { getEstadoOrdenes } from '../hooks/useOrdenesEstado';
 import { normalize, facturaNumero, facturaForOrdenCompra, computeFacturaTotals, computeOrdenCompraTotals, fechaFromPartes } from './graph';
 
 // Fecha de una factura u orden: igual que en las listas del portal, sale de Día / Mes / Año y, si no están, de la columna Fecha (que en SharePoint suele venir vacía).
 export function fechaDeRegistro(r){
-  return (r && (fechaFromPartes(r.Dia, r.Mes, r.Anio) || r.Fecha)) || "";
+  if(!r) return "";
+  // Año escrito con 2 dígitos o con ceros de más («0026» en vez de «2026»): se toma como 20xx para que el cruce por fecha no se desbarate.
+  const anio = Number(r.Anio); const anioOk = anio > 0 && anio < 100 ? 2000 + anio : r.Anio;
+  return fechaFromPartes(r.Dia, r.Mes, anioOk) || r.Fecha || "";
 }
 
 /** La factura que se escribió A MANO para una orden (la de la lista si existe con ese número; si no, un registro mínimo con el número) o null. Manda sobre cualquier cruce automático. */
@@ -37,6 +43,15 @@ export function claveEtapa(v){
     .map(t => (t.length > 4 && t.endsWith('s') ? t.slice(0, -1) : t)).join(' ');
 }
 function claveContrato(v){ return normalize(v).replace(/[^a-z0-9]/g, ''); }
+// Palabras del contrato sin artículos: «Contrato 08 Mayo» ⊂ «Contrato 08 Mayo de 2013». Dos contratos son «parecidos» si las palabras de uno están todas en el otro.
+function palabrasContrato(v){ return new Set(normalize(v).split(/[^a-z0-9]+/).filter(t => t && !ARTICULOS.has(t))); }
+function contratoParecido(a, b){
+  if(!a.size || !b.size) return false;
+  const [c, g] = a.size <= b.size ? [a, b] : [b, a];
+  for(const p of c) if(!g.has(p)) return false;
+  return c.size >= 2;
+}
+const mismoCliente = (a, b) => { const x = String(a == null ? '' : a).trim(), y = String(b == null ? '' : b).trim(); return !x || !y || x === y; };
 
 // Descripción de la línea de detalle (Descripcion1..6) como conjunto de palabras: sirve para elegir entre varias coincidencias (p. ej. «…contestaciones de tutelas hechas en el mes de Octubre del 2026»
 // separa la orden y la factura de Octubre de las de Septiembre aunque compartan contrato, proceso, etapa y hasta el valor).
@@ -59,7 +74,7 @@ export function buscarFacturasParaOrdenes(ordenes, facturas){
   const lista = facturas || [];
   const info = lista.map(f => {
     const t = computeFacturaTotals(f);
-    return { f, contrato: claveContrato(f.Contrato), proceso: soloDigitos(f.Proceso), etapa: claveEtapa(f.EtapaContrato), subtotal: t.subtotal, total: t.total, palabras: palabrasDescripcion(f), usada: false };
+    return { f, contrato: claveContrato(f.Contrato), palabrasContrato: palabrasContrato(f.Contrato), proceso: soloDigitos(f.Proceso), etapa: claveEtapa(f.EtapaContrato), subtotal: t.subtotal, total: t.total, palabras: palabrasDescripcion(f), usada: false };
   });
   const porContrato = new Map();
   info.forEach(i => { if(i.contrato){ if(!porContrato.has(i.contrato)) porContrato.set(i.contrato, []); porContrato.get(i.contrato).push(i); } });
@@ -126,6 +141,16 @@ export function buscarFacturasParaOrdenes(ordenes, facturas){
     if(porValor.length){ const g = masReciente(porValor, oc); g.usada = true; resultado.set(oc.id, { factura: g.f, metodo: 'Por valor' }); return; }
     const porEtapa = libres.filter(i => etapa && i.etapa === etapa);
     if(porEtapa.length === 1){ porEtapa[0].usada = true; resultado.set(oc.id, { factura: porEtapa[0].f, metodo: 'Por etapa' }); return; }
+    // Último recurso (2026-12-14, orden OC-2026-0210 / factura 750 de Colmédica: «Contrato 08 Mayo» contra «Contrato 08 Mayo de 2013», mismo valor): contrato escrito más corto o más largo.
+    const pc = palabrasContrato(oc.Contrato);
+    const parecidas = info.filter(i => !i.usada && i.contrato !== claveContrato(oc.Contrato) && contratoParecido(pc, i.palabrasContrato) && mismoCliente(oc.CodigoCliente, i.f.CodigoCliente)
+      && (mismoValor(i.subtotal, t.subtotal) || mismoValor(i.total, t.total)) && (!proceso || !i.proceso || i.proceso === proceso));
+    if(parecidas.length){ const g = masCercana(parecidas, oc); g.usada = true; resultado.set(oc.id, { factura: g.f, metodo: 'Contrato parecido' }); return; }
+    // Y si el contrato está escrito muy distinto («Pro 06072026-164» contra «Contrato 08 Mayo de 2013»): mismo cliente (el código tiene que estar en los dos), misma etapa y mismo valor.
+    const clienteOC = String(oc.CodigoCliente == null ? '' : oc.CodigoCliente).trim();
+    const porClienteValor = clienteOC && etapa ? info.filter(i => !i.usada && String(i.f.CodigoCliente == null ? '' : i.f.CodigoCliente).trim() === clienteOC && i.etapa === etapa
+      && (mismoValor(i.subtotal, t.subtotal) || mismoValor(i.total, t.total)) && (!proceso || !i.proceso || i.proceso === proceso)) : [];
+    if(porClienteValor.length){ const g = masCercana(porClienteValor, oc); g.usada = true; resultado.set(oc.id, { factura: g.f, metodo: 'Cliente y valor' }); return; }
     resultado.set(oc.id, { factura: null, metodo: '' });
   });
   return resultado;
@@ -153,6 +178,8 @@ export function textoCruce(metodo){
   return metodo === 'Manual' ? 'Número de factura escrito a mano'
     : metodo === 'Aproximado' ? 'Cruce aproximado: mismo contrato y proceso, con la etapa escrita distinto'
     : metodo === 'Por valor' ? 'Cruce por valor: mismo contrato y mismo valor'
+    : metodo === 'Contrato parecido' ? 'Cruce por contrato parecido: mismo cliente y mismo valor, con el contrato escrito más corto o más largo'
+    : metodo === 'Cliente y valor' ? 'Cruce por cliente y valor: mismo cliente, misma etapa y mismo valor, con el contrato escrito distinto'
     : metodo === 'Por etapa' ? 'Cruce por etapa: mismo contrato y misma etapa'
     : '';
 }
