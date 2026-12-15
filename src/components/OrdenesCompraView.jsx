@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ICON_SVG } from '../config';
 import { clienteForOrdenCompra, procesoForOrdenCompra, ordenCompraNumero, computeOrdenCompraTotals, facturaNumero, fmtMonto, fmtDate, mensajeError } from '../lib/graph';
 import { textoCruce, fechaDeRegistro } from '../lib/cruceFacturasOrdenes';
-import { filasOrdenes, resumenFilas, coincideChip, textoBuscableOrden, textoDias, ordenesVigentes } from '../lib/ordenesCompraGestion';
+import { filasOrdenes, resumenFilas, coincideChip, enSeguimiento, ANIO_SEGUIMIENTO, textoBuscableOrden, textoDias, ordenesVigentes } from '../lib/ordenesCompraGestion';
 import { generarExcelOrdenesCompra } from '../lib/ordenesCompraExcel';
 import { useOrdenesEstado } from '../hooks/useOrdenesEstado';
 import { useSolicitudesSoporte } from '../hooks/useSolicitudesSoporte';
@@ -16,7 +16,7 @@ import { useColumnFilters } from '../hooks/useColumnFilters';
 import { useColumnSort } from '../hooks/useColumnSort';
 
 const dma = f => String(f || '').slice(0, 10).split('-').reverse().join('-');
-const CHIPS = [['todas', 'Todas'], ['sin', 'Sin factura'], ['con', 'Con factura'], ['dudoso', 'Cruce dudoso (≈)'], ['sinSol', 'Sin solicitud'], ['espera', 'Esperando respuesta'], ['anuladas', 'Anuladas']];
+const CHIPS = [['todas', 'Todas'], ['sin', 'Sin factura (desde 2026)'], ['con', 'Con factura'], ['dudoso', 'Cruce dudoso (≈)'], ['sinSol', 'Sin solicitud'], ['espera', 'Esperando respuesta'], ['anuladas', 'Anuladas']];
 
 export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, facturas, formasPago, searchQuery, onOpenOrdenCompra, onCreateOrdenCompra, onDuplicateOrdenCompra, onPrintOrdenCompra, printingId, onCrearCorreo, generandoCorreoId, onActualizar, actualizando, onCreateFacturaFromOrdenCompra, onAbrirBorradorOrdenCompra, requestConfirm, notify, config, liveMode, canWrite = true, miNombre }){
   const { filters, setFilter, clearFilters, rowMatches, hasActiveFilters } = useColumnFilters();
@@ -36,8 +36,8 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
   const sop = useSolicitudesSoporte(!!liveMode);
   const pares = useMemo(() => sop.datos ? emparejarSolicitudes({ tipo: 'ordenCompra', documentos: ordenesCompra, clienteDe: oc => clienteForOrdenCompra(clientes, oc), datos: sop.datos }) : new Map(), [sop.datos, ordenesCompra, clientes]);
   const solicitudes = useMemo(() => new Map(filasTodas.map(f => [f.oc.id, estadoSolicitud({ par: pares.get(f.oc.id), registro: estado.solicitudes && estado.solicitudes[f.oc.id], fechaDoc: f.fecha, desdeISO: sop.desde, leido: sop.estado === 'ok' })])), [filasTodas, pares, estado, sop.desde, sop.estado]);
-  const nEspera = useMemo(() => filasTodas.filter(f => !f.factura && !f.anulada && coincideSolicitud('esperando', solicitudes.get(f.oc.id))).length, [filasTodas, solicitudes]);
-  const nSinSol = useMemo(() => filasTodas.filter(f => !f.factura && !f.anulada && coincideSolicitud('sin', solicitudes.get(f.oc.id))).length, [filasTodas, solicitudes]);
+  const nEspera = useMemo(() => filasTodas.filter(f => !f.factura && !f.anulada && enSeguimiento(f) && coincideSolicitud('esperando', solicitudes.get(f.oc.id))).length, [filasTodas, solicitudes]);
+  const nSinSol = useMemo(() => filasTodas.filter(f => !f.factura && !f.anulada && enSeguimiento(f) && coincideSolicitud('sin', solicitudes.get(f.oc.id))).length, [filasTodas, solicitudes]);
 
   // Memoizado (ver FacturacionView).
   const COLUMNS = useMemo(() => [
@@ -59,8 +59,8 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
     const f = porId.get(oc.id);
     if(!f) return false;
     const sol = solicitudes.get(oc.id);
-    if(chip === 'sinSol'){ if(f.factura || f.anulada || !coincideSolicitud('sin', sol)) return false; }
-    else if(chip === 'espera'){ if(f.factura || f.anulada || !coincideSolicitud('esperando', sol)) return false; }
+    if(chip === 'sinSol'){ if(f.factura || f.anulada || !enSeguimiento(f) || !coincideSolicitud('sin', sol)) return false; }
+    else if(chip === 'espera'){ if(f.factura || f.anulada || !enSeguimiento(f) || !coincideSolicitud('esperando', sol)) return false; }
     else if(!coincideChip(chip, f)) return false;
     if(!rowMatches(oc, COLUMNS)) return false;
     return !query || textoBuscableOrden(oc, { clientes, procesos, factura: f.factura }).includes(query);
@@ -154,7 +154,7 @@ export default function OrdenesCompraView({ ordenesCompra, clientes, procesos, f
 
       {liveMode && sop.estado === 'error' && <div className="rama-error" role="alert" style={{ marginBottom: 12 }}><strong>No se pudo leer el correo de Soporte.</strong> {sop.error} Las solicitudes no se muestran; presione «Revisar el correo de Soporte» para reintentar.</div>}
       <div className="oc-franja" aria-label="Resumen de las órdenes de compra">
-        <div className={"oc-dato" + (resumen.sinFactura ? " alerta" : "")}><strong>{resumen.sinFactura}</strong><span>sin factura{resumen.sinFactura ? ' · $ ' + fmtMonto(resumen.totalPendiente) + ' por facturar' : ''}</span></div>
+        <div className={"oc-dato" + (resumen.sinFactura ? " alerta" : "")}><strong>{resumen.sinFactura}</strong><span>sin factura desde {ANIO_SEGUIMIENTO}{resumen.sinFactura ? ' · $ ' + fmtMonto(resumen.totalPendiente) + ' por facturar' : ''}</span></div>
         <div className="oc-dato"><strong>{resumen.masVieja == null ? '—' : resumen.masVieja + ' d'}</strong><span>la orden sin facturar más antigua</span></div>
         <div className="oc-dato"><strong>{resumen.conFactura}</strong><span>con factura (de {resumen.total} vigentes)</span></div>
         <div className="oc-dato"><strong>{resumen.dudosos}</strong><span>cruces dudosos (≈) por revisar</span></div>

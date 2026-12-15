@@ -8,6 +8,9 @@ const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const diasEntre = (a, b) => { const f = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; }; const x = f(a), y = f(b); return x == null || y == null ? null : Math.round((y - x) / 86400000); };
 
 export const fechaDeOrden = oc => fechaFromPartes(oc.Dia, oc.Mes, oc.Anio) || String(oc.Fecha || '').slice(0, 10) || '';
+/** Seguimiento de «Sin factura» (2026-12-14, pedido del usuario): solo cuentan las órdenes de este año en adelante; las anteriores quedan en «Todas» pero no en «Sin factura». Si la orden no tiene fecha se deja (no se sabe que sea vieja). */
+export const ANIO_SEGUIMIENTO = 2026;
+export const enSeguimiento = f => !f.fecha || Number(String(f.fecha).slice(0, 4)) >= ANIO_SEGUIMIENTO;
 export const estaAnulada = (estado, id) => !!(estado && estado.anuladas && estado.anuladas[id]);
 /** Las órdenes que cuentan (sin las anuladas): para los cálculos de «Etapas por cobrar» y los avisos. */
 export const ordenesVigentes = (ordenes, estado) => (ordenes || []).filter(o => !estaAnulada(estado, o.id));
@@ -31,7 +34,7 @@ export function filasOrdenes({ ordenes, facturas, estado, hoy = hoyLocal() }){
 
 /** Contadores de arriba: sin factura (y cuánto suman, y la más vieja), con factura, cruces dudosos y anuladas. */
 export function resumenFilas(filas){
-  const sin = filas.filter(f => !f.factura && !f.anulada);
+  const sin = filas.filter(f => !f.factura && !f.anulada && enSeguimiento(f));
   const dias = sin.map(f => f.dias).filter(d => d != null);
   return {
     total: filas.filter(f => !f.anulada).length,
@@ -43,7 +46,7 @@ export function resumenFilas(filas){
 /** Filtro de los chips: 'todas' | 'sin' | 'con' | 'dudoso' | 'anuladas'. Las anuladas solo salen en «Todas» y «Anuladas». */
 export function coincideChip(chip, f){
   if(chip === 'anuladas') return f.anulada;
-  if(chip === 'sin') return !f.factura && !f.anulada;
+  if(chip === 'sin') return !f.factura && !f.anulada && enSeguimiento(f);
   if(chip === 'con') return !!f.factura && !f.anulada;
   if(chip === 'dudoso') return f.dudoso && !f.anulada;
   return true;

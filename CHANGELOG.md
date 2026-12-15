@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-14 (333)
+- **Órdenes de compra: «Sin factura» ahora cuenta solo desde 2026.** La pestaña pasa a llamarse «Sin factura (desde 2026)» y muestra únicamente las órdenes de 2026 en adelante sin factura; las de años anteriores siguen en «Todas». Los recuadros de arriba («sin factura… por facturar» y «la orden sin facturar más antigua»), los filtros «Esperando respuesta» y «Sin solicitud» y el Excel de esa lista usan el mismo corte. Una orden sin fecha se deja en la lista. La campana y Etapas por cobrar no cambian.
+
 ## 2026-12-14 (332)
 - **Órdenes de compra: número de factura escrito a mano.** En «Más acciones» de cada orden («Escribir el número de la factura a mano») se anota la factura con la que se cobró cuando el cruce automático no la encuentra o se equivoca. Se guarda para todo el equipo (junto con lo anulado), manda sobre el cruce automático, sale con la marca «a mano», la orden deja de contar como «sin factura» y deja de salir en «Con orden de compra, falta facturar» de Etapas por cobrar. Se puede cambiar o quitar desde el mismo menú.
 
