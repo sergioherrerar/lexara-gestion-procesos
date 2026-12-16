@@ -20,17 +20,25 @@ export default function HonorariosPorProcesoTab({ procesos, clientes, onAbrirBor
   const [etapaContrato, setEtapaContrato] = useState('');
   const [tipoDocumento, setTipoDocumento] = useState('ordenCompra');
 
-  // Una sola opción por Entidad; se muestra la forma de escribirla que más se repite (`entidad` guarda la clave sin mayúsculas ni tildes).
+  // Las Entidades salen de DOS lugares (2026-12-16, pedido del usuario: «en entidad deben aparecer estas opciones»): la Entidad de cada proceso y la Entidad de cada Cliente (la lista de Clientes
+  // trae EMPRESAS, CARIBBEAN, SINERGIA… aunque los procesos de esos clientes estén guardados con otra Entidad, p. ej. «Particulares»). Una sola opción por Entidad aunque esté escrita de varias
+  // formas; se muestra la que más se repite (`entidad` guarda la clave sin mayúsculas ni tildes).
+  const claveNombre = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const clientesLista = clientes || [];
+  const clientePorNombre = new Map(clientesLista.filter(c => c.RazonSocial).map(c => [claveNombre(c.RazonSocial), c]));
   const entidadesDisponibles = (() => {
     const g = new Map();
-    procesos.forEach(p => { if(!p.Entidad) return; const k = claveEntidad(p.Entidad); if(!k) return; const v = g.get(k) || new Map(); v.set(p.Entidad, (v.get(p.Entidad) || 0) + 1); g.set(k, v); });
-    return Array.from(g, ([clave, v]) => ({ clave, nombre: Array.from(v).sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    const sumar = v => { if(!v) return; const k = claveEntidad(v); if(!k) return; const m = g.get(k) || new Map(); m.set(v, (m.get(v) || 0) + 1); g.set(k, m); };
+    procesos.forEach(p => sumar(p.Entidad)); clientesLista.forEach(c => sumar(c.Entidad));
+    return Array.from(g, ([clave, v]) => ({ clave, nombre: Array.from(v).sort((x, y) => y[1] - x[1])[0][0] })).sort((x, y) => x.nombre.localeCompare(y.nombre));
   })();
+  // Un proceso cuenta dentro de la Entidad si lo dice el proceso o si lo dice el registro de su Cliente.
+  const procesoEnEntidad = (p, e) => claveEntidad(p.Entidad) === e || (clientePorNombre.get(claveNombre(p.Cliente)) && claveEntidad(clientePorNombre.get(claveNombre(p.Cliente)).Entidad) === e);
   const clientesDisponibles = entidad
-    ? Array.from(new Set(procesos.filter(p => claveEntidad(p.Entidad) === entidad).map(p => p.Cliente).filter(Boolean))).sort((a,b)=>a.localeCompare(b))
+    ? Array.from(new Set([...procesos.filter(p => procesoEnEntidad(p, entidad)).map(p => p.Cliente), ...clientesLista.filter(c => claveEntidad(c.Entidad) === entidad).map(c => c.RazonSocial)].filter(Boolean))).sort((x, y) => x.localeCompare(y))
     : [];
   const procesosDisponibles = (entidad && clienteTexto)
-    ? procesos.filter(p => claveEntidad(p.Entidad) === entidad && p.Cliente === clienteTexto)
+    ? procesos.filter(p => procesoEnEntidad(p, entidad) && claveNombre(p.Cliente) === claveNombre(clienteTexto))
     : [];
   const procesoSeleccionado = procesos.find(p => String(p.id) === procesoId) || null;
 
@@ -84,7 +92,7 @@ export default function HonorariosPorProcesoTab({ procesos, clientes, onAbrirBor
           <div className="field">
             <label>Número corto</label>
             <select value={procesoId} onChange={e => setProcesoId(e.target.value)} disabled={!clienteTexto}>
-              <option value="">{clienteTexto ? "— seleccionar —" : "— elige primero el Cliente —"}</option>
+              <option value="">{clienteTexto ? (procesosDisponibles.length ? "— seleccionar —" : "— este cliente no tiene procesos —") : "— elige primero el Cliente —"}</option>
               {procesosDisponibles.map(p => <option value={p.id} key={p.id}>{p.Radicado || `Proceso #${p.id}`}</option>)}
             </select>
           </div>

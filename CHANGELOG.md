@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-16 (336)
+- **Honorarios por Proceso: la lista de Entidad incluye las de los Clientes.** Además de las Entidades de los procesos, ahora salen las que están en el registro de cada cliente (EMPRESAS, CARIBBEAN, SINERGIA, SION…), aunque los procesos de esos clientes estén guardados con otra Entidad como «Particulares». Al elegir una Entidad salen los clientes que la tienen (en su registro o en alguno de sus procesos) y sus procesos; si un cliente no tiene procesos, el desplegable lo dice.
+
 ## 2026-12-16 (335)
 - **Honorarios por Proceso: la Entidad ya no sale repetida.** «Particulares» y «PARTICULARES» (escritas distinto en SharePoint) aparecían como dos opciones; ahora es una sola y al elegirla salen los clientes y procesos de las dos formas de escribirla.
 
