@@ -64,8 +64,9 @@ function fechaDeTutela(iso){
   return new Date(Number(m[1]), Number(m[2])-1, Number(m[3]));
 }
 
-export function filtrarTutelasPorMes(tutelas, anio, mesIndex0){
-  const { inicio, fin } = rangoVencimientoDelMes(anio, mesIndex0);
+// `rango` opcional ({ inicio, fin } como Date): un corte distinto al de siempre (Novedades de nómina, 2026-12-16).
+export function filtrarTutelasPorMes(tutelas, anio, mesIndex0, rango){
+  const { inicio, fin } = rango || rangoVencimientoDelMes(anio, mesIndex0);
   return (tutelas||[]).filter(t => {
     const d = fechaDeTutela(t.FechaVencimiento);
     return d && d >= inicio && d <= fin;
@@ -164,9 +165,9 @@ function construirHojaPorAbogado(wb, grupos, totalGeneral){
 // Excel completo: hoja 1 = las tutelas del mes (mismo formato de siempre,
 // ya filtradas), hoja 2 = el resumen agrupado por Abogado.
 // El mismo Excel como bytes (2026-10-30: se adjunta al correo de Novedades de nómina); `generarInformeAbogadosTutelasExcel` es este Excel como descarga.
-export async function crearExcelAbogadosTutelas(tutelas, valoresEntidad, anio, mesIndex0){
+export async function crearExcelAbogadosTutelas(tutelas, valoresEntidad, anio, mesIndex0, rango){
   const { default: ExcelJS } = await import('exceljs');
-  const filtradas = filtrarTutelasPorMes(tutelas, anio, mesIndex0);
+  const filtradas = filtrarTutelasPorMes(tutelas, anio, mesIndex0, rango);
   const { grupos, totalGeneral } = agruparPorAbogado(filtradas, valoresEntidad);
 
   const wb = new ExcelJS.Workbook();

@@ -186,8 +186,9 @@ export function rangoHorasExtrasDelMes(anio, mesIndex0){
   return { inicio, fin };
 }
 
-export function filtrarHorasExtrasPorMes(horasExtras, anio, mesIndex0, soloAprobadas = true){
-  const { inicio, fin } = rangoHorasExtrasDelMes(anio, mesIndex0);
+// `rango` opcional ({ inicio, fin } como Date): un corte distinto al de siempre (Novedades de nómina, 2026-12-16).
+export function filtrarHorasExtrasPorMes(horasExtras, anio, mesIndex0, soloAprobadas = true, rango){
+  const { inicio, fin } = rango || rangoHorasExtrasDelMes(anio, mesIndex0);
   return (horasExtras||[]).filter(h => {
     if(soloAprobadas && !h.Aprobado) return false;
     // Bug real reportado por el usuario ("no me muestra ninguna") — Fecha

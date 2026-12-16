@@ -2,10 +2,11 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import VistaPreviaCorreo from './VistaPreviaCorreo';
 import { IconTextButton } from './IconButton';
 import { crearAdjuntosNovedades } from '../lib/excelNovedades';
+import { useNovedadesCortes } from '../hooks/useNovedadesCortes';
 import { crearBorradorConImagenesInline, enviarCorreoDirecto, listarEnviadosPorCategoria, firmaComoImagenInline, fmtMonto, mensajeError } from '../lib/graph';
 import {
   MESES_NOMBRES, CATEGORIA_NOVEDADES, CORREO_GERENCIA_NOVEDADES, destinatariaNovedades,
-  armarNovedades, construirCorreoNovedades, etiquetaCiclo, dma, nombreDeSaludo,
+  armarNovedades, construirCorreoNovedades, etiquetaCiclo, dma, nombreDeSaludo, claveCorte,
 } from '../lib/novedadesNomina';
 
 // Administración → «Novedades de nómina» (2026-10-29, pedido del usuario): reúne en una sola vista lo que se le reporta cada mes a Beatriz (contadora contratista)
@@ -26,8 +27,9 @@ function Tarjeta({ titulo, valor, detalle }){
 
 const REMITENTE_SOPORTE = 'soporte@lexaraabogados.com';
 
-export default function NovedadesNominaTab({ colaboradores, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, liveMode, notify }){
+export default function NovedadesNominaTab({ colaboradores, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, liveMode, notify, config, miNombre }){
   const hoy = new Date();
+  const { cortes, ponerCorte, quitarCorte } = useNovedadesCortes(config, liveMode);
   const [mes, setMes] = useState(hoy.getMonth());
   const [anio, setAnio] = useState(hoy.getFullYear());
   const [confirmando, setConfirmando] = useState(false);
@@ -46,8 +48,8 @@ export default function NovedadesNominaTab({ colaboradores, tutelas, valoresEnti
   }, []);
 
   const novedades = useMemo(
-    () => armarNovedades({ anio, mesIndex0: mes, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, colaboradores }),
-    [anio, mes, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, colaboradores]
+    () => armarNovedades({ anio, mesIndex0: mes, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, colaboradores, cortes }),
+    [anio, mes, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, colaboradores, cortes]
   );
   // Soportes en Excel del mes (los mismos datos del correo, en cuatro archivos adjuntos). Se rearman cuando cambian el mes o los datos.
   const [adjuntos, setAdjuntos] = useState([]);   // [{ nombre, contentType, base64, tamano }]
@@ -88,7 +90,19 @@ export default function NovedadesNominaTab({ colaboradores, tutelas, valoresEnti
   const [envioLocal, setEnvioLocal] = useState(() => { try{ return JSON.parse(localStorage.getItem('lexara-novedades-enviadas') || '{}'); }catch(e){ return {}; } });
   const yaEnviado = enviados.find(e => e.asunto.includes(etiqueta)) || (envioLocal[etiqueta] ? { fecha: envioLocal[etiqueta].fecha, para: envioLocal[etiqueta].para } : null);
 
-  const esHoy29OMas = hoy.getDate() >= 29 && mes === hoy.getMonth() && anio === hoy.getFullYear();
+  const esHoy29OMas = hoy.getDate() >= 29 && mes === hoy.getMonth() && anio === hoy.getFullYear() && !novedades.rangos.especial;
+  // Corte especial de este mes (2026-12-16): una fecha distinta al 28 / fin de mes; el mes siguiente arranca el día después.
+  const claveMes = claveCorte(anio, mes);
+  const ultimoDiaMes = `${anio}-${String(mes + 1).padStart(2, '0')}-${String(new Date(anio, mes + 1, 0).getDate()).padStart(2, '0')}`;
+  async function cambiarCorte(valor){
+    setConfirmando(false);
+    try{
+      if(!valor){ await quitarCorte(claveMes); notify?.('Volvió el corte normal de ' + MESES_NOMBRES[mes] + '.', 'success'); return; }
+      if(valor < novedades.rangos.cortesInicio || valor > ultimoDiaMes){ notify?.('El corte debe estar entre el ' + dma(novedades.rangos.cortesInicio) + ' y el ' + dma(ultimoDiaMes) + '.', 'info'); return; }
+      await ponerCorte(claveMes, valor, miNombre);
+      notify?.('Corte de ' + MESES_NOMBRES[mes] + ' al ' + dma(valor) + '. ' + MESES_NOMBRES[(mes + 1) % 12] + ' arranca el ' + (() => { const [y, m, d] = valor.split('-').map(Number); return dma(new Date(y, m - 1, d + 1, 12).toISOString()); })() + '.', 'success');
+    }catch(err){ console.error(err); notify?.('Quedó en esta sesión, pero no se pudo guardar para el equipo: ' + mensajeError(err), 'info'); }
+  }
   const anios = [hoy.getFullYear() - 1, hoy.getFullYear(), hoy.getFullYear() + 1];
 
   async function enviar(){
@@ -125,7 +139,7 @@ export default function NovedadesNominaTab({ colaboradores, tutelas, valoresEnti
       <div className="panel-head"><h3>Novedades de nómina</h3></div>
       <div className="panel-body">
         <p style={{ margin: '0 0 16px', color: 'var(--texto-suave)', fontSize: 13 }}>
-          Resumen del mes para la nómina: <strong>tutelas contestadas</strong> y <strong>horas extras aprobadas</strong> del 29 del mes anterior al 28 del mes elegido, y <strong>vacaciones</strong> del mes completo (1 al 31).
+          Resumen del mes para la nómina: <strong>tutelas contestadas</strong> y <strong>horas extras aprobadas</strong> del 29 del mes anterior al 28 del mes elegido, y <strong>vacaciones</strong> del mes completo (1 al 31), salvo que le pongas un «Corte de este mes» distinto.
           El día 29 se envía a {destinatario.nombre} con copia a Gerencia, para que todo lo ocurrido hasta el 28 quede dentro del ciclo.
         </p>
 
@@ -142,8 +156,15 @@ export default function NovedadesNominaTab({ colaboradores, tutelas, valoresEnti
               {anios.map(a => <option key={a} value={a}>{a}</option>)}
             </select>
           </div>
+          <div className="field" style={{ maxWidth: 210 }}>
+            <label title="Si este mes se corta antes (o después) del corte de siempre, elige aquí la fecha. Tutelas, horas extras y vacaciones llegan hasta ese día y el mes siguiente empieza al día siguiente.">Corte de este mes (opcional)</label>
+            <input type="date" value={rangos.especial ? rangos.cortesFin : ''} min={rangos.cortesInicio} max={ultimoDiaMes} onChange={e => cambiarCorte(e.target.value)} />
+          </div>
+          {rangos.especial && <IconTextButton icon="refresh" variant="secondary" onClick={() => cambiarCorte('')}>Volver al corte normal</IconTextButton>}
           <p className="save-hint" style={{ margin: 0, flex: 1, minWidth: 240 }}>
             Tutelas y horas extras: <strong>{dma(rangos.cortesInicio)} al {dma(rangos.cortesFin)}</strong> · Vacaciones: <strong>{dma(rangos.mesInicio)} al {dma(rangos.mesFin)}</strong>
+            {rangos.especial && <> · <strong>corte especial</strong>: lo que ocurra después pasa al mes siguiente</>}
+            {rangos.desdeCorteAnterior && <> · empieza el {dma(rangos.mesInicio)} porque el mes anterior se cortó el {dma(rangos.finAnterior)}</>}
           </p>
         </div>
 

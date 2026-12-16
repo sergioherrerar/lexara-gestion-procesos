@@ -206,6 +206,8 @@ export default function AdministracionView({ pendientes, miNombre, onCrearPendie
           vacacionesPeriodos={vacacionesPeriodos}
           liveMode={liveMode}
           notify={notify}
+          config={config}
+          miNombre={miNombre}
         />
       )}
       {tab==='gastos' && (

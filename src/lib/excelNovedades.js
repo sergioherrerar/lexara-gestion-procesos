@@ -4,7 +4,7 @@
 import { COLOR_ENCABEZADO, fechaISOaExcel } from './informeSOS';
 import { crearExcelAbogadosTutelas } from './informeAbogadosTutelas';
 import { nombreArchivoSeguro } from './graph';
-import { MESES_NOMBRES, dma } from './novedadesNomina';
+import { MESES_NOMBRES, dma, rangoDeFechas } from './novedadesNomina';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const FMT_PESOS = '"$"#,##0.00';
@@ -85,7 +85,7 @@ export async function crearExcelVacaciones(novedades, etiqueta){
   });
   derecha(filaTotal(ws, ['Total días en el mes', '', '', '', novedades.vacaciones.totalDiasEnMes, '', '']), [5]);
   ws.addRow([]);
-  ws.addRow([`Vacaciones del mes completo de ${etiqueta} (1 al ${novedades.rangos.mesFin.slice(8)}). Los períodos que cruzan de mes cuentan solo los días hábiles de este mes.`]).font = { italic: true };
+  ws.addRow([`Vacaciones de ${etiqueta}, del ${dma(novedades.rangos.mesInicio)} al ${dma(novedades.rangos.mesFin)}. Los períodos que cruzan el corte cuentan solo los días hábiles de este período.`]).font = { italic: true };
   return wb.xlsx.writeBuffer();
 }
 
@@ -101,7 +101,7 @@ export async function crearAdjuntosNovedades({ novedades, tutelas, valoresEntida
   const sufijo = `${MESES_NOMBRES[mesIndex0]} ${anio}`;
   const archivos = [
     ['0 Consolidado por persona - ' + sufijo, await crearExcelConsolidado(novedades, etiqueta)],
-    ['1 Tutelas contestadas - ' + sufijo, await crearExcelAbogadosTutelas(tutelas, valoresEntidad, anio, mesIndex0)],
+    ['1 Tutelas contestadas - ' + sufijo, await crearExcelAbogadosTutelas(tutelas, valoresEntidad, anio, mesIndex0, rangoDeFechas(novedades.rangos.cortesInicio, novedades.rangos.cortesFin))],
     ['2 Horas extras aprobadas - ' + sufijo, await crearExcelHorasExtras(novedades, etiqueta)],
     ['3 Vacaciones - ' + sufijo, await crearExcelVacaciones(novedades, etiqueta)],
   ];

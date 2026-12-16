@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-16 (337)
+- **Novedades de nómina: corte especial de un mes.** Nuevo campo «Corte de este mes (opcional)»: se elige la fecha hasta donde llegan tutelas contestadas (por vencimiento), horas extras aprobadas y vacaciones, y el mes siguiente arranca el día después del corte (p. ej. diciembre al 17 y enero del 18/12 al 28/01, vacaciones del 18/12 al 31/01), sin perder ni repetir nada. Las vacaciones que cruzan el corte cuentan los días hábiles de cada lado. El correo (asunto y texto) y los Excel adjuntos muestran las fechas reales y la palabra «corte especial». El corte se guarda para todo el equipo (ADMINISTRACION/Cobros/novedades-cortes.json) y se puede quitar con «Volver al corte normal».
+
 ## 2026-12-16 (336)
 - **Honorarios por Proceso: la lista de Entidad incluye las de los Clientes.** Además de las Entidades de los procesos, ahora salen las que están en el registro de cada cliente (EMPRESAS, CARIBBEAN, SINERGIA, SION…), aunque los procesos de esos clientes estén guardados con otra Entidad como «Particulares». Al elegir una Entidad salen los clientes que la tienen (en su registro o en alguno de sus procesos) y sus procesos; si un cliente no tiene procesos, el desplegable lo dice.
 

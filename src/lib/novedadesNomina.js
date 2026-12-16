@@ -33,23 +33,40 @@ const pesos = n => '$ ' + fmtMonto(n);
 const num = n => String(redondear(n || 0)).replace('.', ',');
 function esc(t){ return String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
-// Rangos del ciclo de un mes. Tutelas y horas: 29 del mes anterior al 28 de este (febrero y bisiestos los resuelve solo la normalización de fechas de JavaScript).
-export function rangosDelCiclo(anio, mesIndex0){
+const sumarDias = (iso, n) => { const d = deISO(iso); d.setDate(d.getDate() + n); return aISO(d); };
+/** Clave de un ciclo en los cortes especiales: «2026-12». */
+export const claveCorte = (anio, mesIndex0) => `${anio}-${String(mesIndex0 + 1).padStart(2, '0')}`;
+/** Del día «a» al día «b» (ISO) como { inicio, fin } de Date, con el día final completo. */
+const rangoDeFechas = (a, b) => { const x = deISO(a), y = deISO(b); return { inicio: new Date(x.getFullYear(), x.getMonth(), x.getDate(), 0, 0, 0, 0), fin: new Date(y.getFullYear(), y.getMonth(), y.getDate(), 23, 59, 59, 999) }; };
+
+// Rangos del ciclo de un mes. Tutelas y horas: 29 del mes anterior al 28 de este (febrero y bisiestos los resuelve solo la normalización de fechas de JavaScript); vacaciones: el mes completo.
+// `cortes` = { '2026-12': '2026-12-17' } (2026-12-16, pedido del usuario): un mes puede cortarse en otra fecha, y entonces tutelas, horas Y vacaciones terminan ahí; el mes SIGUIENTE
+// arranca el día después de ese corte (todo lo que quedó por fuera se reporta en el siguiente ciclo, sin perderse ni contarse dos veces).
+export function rangosDelCiclo(anio, mesIndex0, cortes){
   const { inicio, fin } = rangoVencimientoDelMes(anio, mesIndex0);
   const primero = new Date(anio, mesIndex0, 1), ultimo = new Date(anio, mesIndex0 + 1, 0);
-  return { cortesInicio: aISO(inicio), cortesFin: aISO(fin), mesInicio: aISO(primero), mesFin: aISO(ultimo) };
+  const ant = new Date(anio, mesIndex0 - 1, 1);
+  const valido = v => (deISO(v) ? String(v).slice(0, 10) : '');
+  const finAnterior = valido(cortes && cortes[claveCorte(ant.getFullYear(), ant.getMonth())]);
+  const base = finAnterior ? sumarDias(finAnterior, 1) : '';
+  const propio = valido(cortes && cortes[claveCorte(anio, mesIndex0)]);
+  return {
+    cortesInicio: base || aISO(inicio), cortesFin: propio || aISO(fin), mesInicio: base || aISO(primero), mesFin: propio || aISO(ultimo),
+    especial: !!propio, desdeCorteAnterior: !!base, finAnterior,
+  };
 }
 
-export function armarNovedades({ anio, mesIndex0, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, colaboradores }){
-  const rangos = rangosDelCiclo(anio, mesIndex0);
+export function armarNovedades({ anio, mesIndex0, tutelas, valoresEntidad, horasExtras, vacacionesPeriodos, colaboradores, cortes }){
+  const rangos = rangosDelCiclo(anio, mesIndex0, cortes);
+  const rangoCorte = rangoDeFechas(rangos.cortesInicio, rangos.cortesFin);
 
-  const tutelasMes = filtrarTutelasPorMes(tutelas, anio, mesIndex0);
+  const tutelasMes = filtrarTutelasPorMes(tutelas, anio, mesIndex0, rangoCorte);
   const porAbogado = agruparPorAbogado(tutelasMes, valoresEntidad);
   const tutelasInfo = { cantidad: tutelasMes.length, grupos: porAbogado.grupos, totalGeneral: porAbogado.totalGeneral };
 
   // Horas extras: solo trabajadores vigentes (misma regla de Administración → Horas Extras) y solo aprobadas.
   const vigentes = new Set((colaboradores || []).filter(esColaboradorVigente).map(c => (c.Nombre || '').trim()));
-  const horasMes = filtrarHorasExtrasPorMes((horasExtras || []).filter(h => vigentes.has((h.Colaborador || '').trim())), anio, mesIndex0, true);
+  const horasMes = filtrarHorasExtrasPorMes((horasExtras || []).filter(h => vigentes.has((h.Colaborador || '').trim())), anio, mesIndex0, true, rangoCorte);
   const agrupadas = agruparPorColaborador(horasMes);
   const valorDe = (g, tipo) => g.filas.find(f => f.tipoRespuesta === tipo)?.total || 0;
   const horasFilas = agrupadas.grupos.map(g => ({
@@ -103,6 +120,7 @@ function consolidarPorPersona(tutelas, horas, vac){
 }
 
 export function etiquetaCiclo(anio, mesIndex0){ return `${MESES_NOMBRES[mesIndex0]} de ${anio}`; }
+export { rangoDeFechas };
 
 // ---- Correo para Beatriz ----
 const TH = 'padding:8px 10px; background:#004941; color:#ffffff; font-size:12.5px; text-align:left; border:1px solid #004941;';
@@ -142,10 +160,10 @@ export function construirCorreoNovedades({ novedades, anio, mesIndex0, destinata
   const etiqueta = etiquetaCiclo(anio, mesIndex0);
   const r = novedades.rangos;
   const pila = nombreDeSaludo(destinatario);
-  const asunto = `Novedades de nómina — ${etiqueta} — Lexara Abogados`;
+  const asunto = `Novedades de nómina — ${etiqueta}${r.especial ? ` (corte al ${dma(r.cortesFin)})` : ''} — Lexara Abogados`;
   const html = `<div style="font-family:'Segoe UI', Arial, sans-serif; color:#1c2624; max-width:720px;">
   <p style="margin:0 0 12px; font-size:15px;">Buen día, ${esc(pila)}:</p>
-  <p style="margin:0 0 6px; font-size:15px; line-height:1.55;">Te compartimos las novedades de nómina de <strong>${esc(etiqueta)}</strong> de MD Abogados SAS (Lexara Abogados), con corte al 28 para tutelas y horas extras.</p>
+  <p style="margin:0 0 6px; font-size:15px; line-height:1.55;">Te compartimos las novedades de nómina de <strong>${esc(etiqueta)}</strong> de MD Abogados SAS (Lexara Abogados), ${r.especial ? `con corte especial al <strong>${dma(r.cortesFin)}</strong> para tutelas, horas extras y vacaciones (lo que ocurra después se reporta en el siguiente período)` : 'con corte al 28 para tutelas y horas extras'}${r.desdeCorteAnterior ? `. Este período empieza el ${dma(r.mesInicio)}, día siguiente al corte anterior (${dma(r.finAnterior)})` : ''}.</p>
 
   <p style="${TITULO}">Consolidado por persona</p>
   <p style="${SUBTITULO}">Tutelas y horas extras del ${dma(r.cortesInicio)} al ${dma(r.cortesFin)} · vacaciones del ${dma(r.mesInicio)} al ${dma(r.mesFin)}</p>
@@ -160,7 +178,7 @@ export function construirCorreoNovedades({ novedades, anio, mesIndex0, destinata
   ${tablaHoras(novedades.horas)}
 
   <p style="${TITULO}">3. Vacaciones</p>
-  <p style="${SUBTITULO}">Mes completo: del ${dma(r.mesInicio)} al ${dma(r.mesFin)}${novedades.vacaciones.pendientes ? ` · ${novedades.vacaciones.pendientes} solicitud(es) aún sin aprobar` : ''}</p>
+  <p style="${SUBTITULO}">${r.especial || r.desdeCorteAnterior ? 'Del' : 'Mes completo: del'} ${dma(r.mesInicio)} al ${dma(r.mesFin)}${novedades.vacaciones.pendientes ? ` · ${novedades.vacaciones.pendientes} solicitud(es) aún sin aprobar` : ''}</p>
   ${tablaVacaciones(novedades.vacaciones)}
 
   ${(adjuntos || []).length ? `<p style="margin:22px 0 0; font-size:13.5px; line-height:1.6; color:#1c2624;"><strong>Soportes en Excel adjuntos</strong> (lo mismo que se ve arriba, con el detalle de cada novedad del mes):<br>${(adjuntos || []).map(a => esc(a.nombre)).join('<br>')}</p>` : ''}
