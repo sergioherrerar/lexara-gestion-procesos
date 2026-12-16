@@ -2,6 +2,9 @@
 
 Registro de qué cambió en cada publicación, en orden del más reciente al más antiguo. Para el detalle técnico de un cambio puntual, el mensaje del commit correspondiente en GitHub tiene más contexto.
 
+## 2026-12-16 (335)
+- **Honorarios por Proceso: la Entidad ya no sale repetida.** «Particulares» y «PARTICULARES» (escritas distinto en SharePoint) aparecían como dos opciones; ahora es una sola y al elegirla salen los clientes y procesos de las dos formas de escribirla.
+
 ## 2026-12-14 (334)
 - **Órdenes de compra: el cruce con la factura encuentra más.** Antes exigía el contrato idéntico («Contrato 08 Mayo» no cruzaba con «Contrato 08 Mayo de 2013»). Ahora, si no hay cruce exacto, también cruza por *contrato parecido* (mismo cliente y mismo valor) y por *cliente y valor* (mismo cliente, misma etapa y mismo valor, aunque el contrato esté escrito muy distinto). Cada factura se asigna a una sola orden y estos cruces salen con la marca «≈» y el texto de con qué criterio se hicieron. Un año escrito como «0026» se toma como 2026 al cruzar por fecha.
 
